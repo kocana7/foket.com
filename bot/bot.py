@@ -45,6 +45,7 @@ PORT = int(os.environ.get("PORT", "8091"))
 BIND = os.environ.get("BIND", "127.0.0.1")
 NOTICE_CHANNEL = os.environ.get("NOTICE_CHANNEL", "")   # 비우면 운영자가 단체방에서 /setnotice 한 곳을 씀
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "https://foket.com/bot-api")
+RESULT_CHANNEL = os.environ.get("RESULT_CHANNEL", "@foketcenter")   # 매일 결과 글을 올리는 공개 채널 (봇이 관리자여야 함)
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.environ.get("AI_MODEL", "claude-haiku-5-5")
 BANK_INFO = os.environ.get("BANK_INFO", "(입금 계좌 미정)")
@@ -1332,6 +1333,84 @@ async def http_notice(request):
     return web.json_response({"ok": True, "sent": n})
 
 
+# ---------------------------------------------------------------- 공개 채널 결과 자동 게시
+CHANNEL_HELP = ("봇을 채널 관리자로 넣어 주세요: 텔레그램에서 채널 {ch} 열기 → 채널 이름 누르기 → 관리자 → "
+                "관리자 추가 → foket_center_bot 검색 → '메시지 게시' 켜고 저장. 그다음 봇에 /channeltest 를 보내면 확인됩니다.")
+
+
+def channel_posted():
+    with db() as c:
+        r = c.execute("SELECT v FROM settings WHERE k='channel_posted'").fetchone()
+    return set(r["v"].split(",")) if r and r["v"] else set()
+
+
+def mark_channel_posted(date):
+    done = sorted(channel_posted() | {date})[-60:]
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES('channel_posted', ?)", (",".join(done),))
+
+
+async def http_channel(request):
+    """매일 결과 글을 공개 채널에 올림 (GitHub Actions 'Channel results'가 보냄).
+    {"posts":[{"date":"2026-11-27","text":"<HTML>"}], "mode":"post|preview"}. 같은 날짜는 한 번만 올림.
+    preview = 채널 대신 Sean님께만 미리보기."""
+    d = await read_body(request)
+    key = request.headers.get("X-Key") or d.get("key")
+    if not SIGNAL_KEY or key != SIGNAL_KEY:
+        return web.json_response({"ok": False, "error": "bad key"}, status=403)
+    bot = request.app["tg"].bot
+    mode = d.get("mode", "post")
+    out = []
+    for p in d.get("posts") or []:
+        date, text = str(p.get("date", ""))[:10], str(p.get("text", "")).strip()[:4000]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) or not text:
+            out.append({"date": date, "result": "bad"})
+            continue
+        if mode == "preview":
+            if ADMIN_ID:
+                await bot.send_message(ADMIN_ID, f"[채널 글 미리보기 · {date}]")
+                await bot.send_message(ADMIN_ID, text, parse_mode="HTML", disable_web_page_preview=True)
+            out.append({"date": date, "result": "preview"})
+            continue
+        if date in channel_posted():
+            out.append({"date": date, "result": "already"})
+            continue
+        try:
+            m = await bot.send_message(RESULT_CHANNEL, text, parse_mode="HTML", disable_web_page_preview=True)
+        except Exception as e:
+            log.warning("channel post failed: %s", e)
+            if ADMIN_ID:
+                await bot.send_message(ADMIN_ID, f"[채널 결과 게시 실패 · {date}] {e}\n\n" + CHANNEL_HELP.format(ch=RESULT_CHANNEL))
+            out.append({"date": date, "result": f"fail: {e}"})
+            continue
+        mark_channel_posted(date)
+        link = f"https://t.me/{RESULT_CHANNEL.lstrip('@')}/{m.message_id}" if RESULT_CHANNEL.startswith("@") else ""
+        if ADMIN_ID:
+            await bot.send_message(ADMIN_ID, f"[채널 결과 게시 완료 · {date}] {RESULT_CHANNEL} {link}".strip())
+        out.append({"date": date, "result": "posted", "link": link})
+    ok = all(not str(x["result"]).startswith(("fail", "bad")) for x in out)
+    return web.json_response({"ok": ok, "posts": out})
+
+
+async def cmd_channeltest(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """운영자: 봇이 결과 채널에 글을 올릴 수 있는지 확인."""
+    if update.effective_user is None or update.effective_user.id != ADMIN_ID:
+        return
+    try:
+        me = await ctx.bot.get_me()
+        cm = await ctx.bot.get_chat_member(RESULT_CHANNEL, me.id)
+        can = cm.status == "creator" or (cm.status == "administrator" and getattr(cm, "can_post_messages", False))
+    except Exception as e:
+        return await update.message.reply_text(f"채널 {RESULT_CHANNEL} 확인 실패: {e}\n\n" + CHANNEL_HELP.format(ch=RESULT_CHANNEL))
+    if can:
+        done = sorted(channel_posted())
+        return await update.message.reply_text(
+            f"✅ 봇이 {RESULT_CHANNEL} 에 글을 올릴 수 있습니다. 실적 기록이 홈페이지에 올라가면 그날 결과 글이 자동으로 게시됩니다."
+            + (f"\n최근 게시: {done[-1]}" if done else ""))
+    await update.message.reply_text(f"봇이 {RESULT_CHANNEL} 관리자이지만 '메시지 게시' 권한이 없습니다 (상태: {cm.status}).\n\n"
+                                    + CHANNEL_HELP.format(ch=RESULT_CHANNEL))
+
+
 async def cmd_signal(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자가 직접 신호 보내기: /signal NQ 매수 21000 (첫 단어가 종목코드면 그 종목 회원에게만)"""
     if update.effective_user.id != ADMIN_ID:
@@ -1378,6 +1457,7 @@ async def main():
     app.add_handler(CommandHandler("notice", cmd_notice))
     app.add_handler(CommandHandler(["setnotice", "unsetnotice"], cmd_setnotice))
     app.add_handler(CommandHandler("stats", cmd_stats))
+    app.add_handler(CommandHandler("channeltest", cmd_channeltest))
     app.add_handler(CommandHandler("signal", cmd_signal))
     app.add_handler(CommandHandler("position", cmd_position))
     app.add_handler(CallbackQueryHandler(on_button))
@@ -1388,7 +1468,7 @@ async def main():
 
     web_app = web.Application()
     web_app["tg"] = app
-    web_app.add_routes([web.post("/signal", http_signal), web.post("/position", http_position), web.post("/notice", http_notice), web.get("/health", http_health)])
+    web_app.add_routes([web.post("/signal", http_signal), web.post("/position", http_position), web.post("/notice", http_notice), web.post("/channel", http_channel), web.get("/health", http_health)])
     runner = web.AppRunner(web_app)
 
     async with app:
