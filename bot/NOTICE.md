@@ -14,3 +14,11 @@
 - 수익 보장·손실 보전 표현 금지, 손익은 손실도 함께
 - 실적은 실제 신호 기록 또는 "가상 성과(백테스트)" 표시만
 - 같은 공지를 두 번 보내지 않기 (실행 기록 확인)
+
+# 공개 채널 결과 글 (자동)
+
+매일 결과 글은 워크플로 **Channel results** (`.github/workflows/channel-results.yml`)가 자동으로 올립니다. 손으로 보낼 필요 없음.
+- 실적 기록 PR이 main에 합쳐지면 → 홈페이지 배포 → 이어서 실행 → 아직 안 올린 최근 날짜를 @foketcenter 에 게시 (2026-11-27부터)
+- 글은 한국어 + 영어 병기. 단체방·채널 공지도 봇이 한국어 아래에 영어 번역을 붙이고, 1:1 공지는 회원 언어로 번역해 보냄 (ANTHROPIC_API_KEY 필요, 없으면 한국어만)
+- 다시 보거나 특정 날짜만: `actions_run_trigger` workflow_id `channel-results.yml`, inputs `date`(비우면 자동), `mode`(`preview` Sean님께만 / `post` 채널)
+- 이미 올린 날짜는 봇이 건너뜁니다.

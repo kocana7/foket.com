@@ -16,6 +16,7 @@ jobs:
           mkdir -p ~/.ssh && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ubuntu@34.212.176.114 'bash -s' <<'REMOTE'
           echo "== 서비스 =="; systemctl is-active foket-bot; systemctl show foket-bot -p ActiveEnterTimestamp
+          echo "== Claude API 키 (값은 출력 안 함) =="; sudo grep -qE '^ANTHROPIC_API_KEY=.+' /opt/foket-bot/.env && echo "설정됨" || echo "없음"
           echo "== 서버 안 health =="; curl -s -m 5 http://127.0.0.1:8091/health; echo
           echo "== https://foket.com/bot-api/health =="; curl -s -m 5 -o /dev/null -w "%{http_code}\n" https://foket.com/bot-api/health
           echo "== 엑셀에서 들어온 요청 (최근 10건, 시각·주소·결과만) =="
