@@ -8,8 +8,8 @@ GitHub Actions 'Channel results' 가 실행하고, 출력 JSON 을 서버의 봇
   python3 scripts/channel_post.py --date 2026-11-27
   python3 scripts/channel_post.py --print         # 글만 화면에 출력 (확인용)
 
-표기 원칙 (marketing/daily-results 초안과 같음): 1계약·신호 기준, 손실·장중 최저도 공개,
-수익 보장·'실거래' 표현 없음, 교육 관련 문구 없음.
+표기 원칙 (marketing/daily-results 초안과 같음): 1계약·신호 기준, 손실도 공개,
+수익 보장·'실거래' 표현 없음, 장중 최저(drawdown)는 싣지 않음 (Sean 11-30), 교육 관련 문구 없음.
 """
 import argparse, datetime as dt, html, json, os, sys
 
@@ -96,12 +96,10 @@ def build(date, rows):
             res += f" ({usd_of_krw(r['pnl'])})"
         name = ko if ko == en else f"{ko} {en}"
         line = f"{emo} {e(name)} ({tag}): <b>{e(res)}</b>"
-        if r.get("min_pnl") not in (None, ""):
-            line += f"\n      장중 최저 Intraday low {e(money(r['min_pnl'], cur))}"
         out.append(line)
     out += ["",
-            "수익도 장중 최저도 매일 그대로 공개합니다.",
-            "Every win, every loss, and the intraday low, published daily.",
+            "수익도 손실도 매일 그대로 공개합니다.",
+            "Every win and every loss, published daily.",
             "<b>10일 무료 체험으로 게시된 실적을 검증하십시오.</b>",
             "<b>Verify these results with a 10-day free trial.</b>",
             "👉 무료 체험·1:1 상담 Free trial & chat: https://t.me/foket_center_bot",
