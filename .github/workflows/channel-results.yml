@@ -16,11 +16,16 @@ on:
         default: ""
         type: string
       mode:
-        description: "post = 채널에 게시, preview = Sean님께만 미리보기"
+        description: "post = 채널에 게시, preview = Sean님께만 미리보기, edit = 이미 올린 글(message_id)을 새 양식으로 수정"
         required: true
         default: preview
         type: choice
-        options: [preview, post]
+        options: [preview, post, edit]
+      message_id:
+        description: "edit 때만: 고칠 채널 글 번호 (t.me/foketcenter/3 이면 3)"
+        required: false
+        default: ""
+        type: string
 
 concurrency: channel-results
 
@@ -37,12 +42,15 @@ jobs:
         env:
           DATE: ${{ inputs.date }}
           MODE: ${{ inputs.mode || 'post' }}
+          MSG_ID: ${{ inputs.message_id }}
         run: |
           python3 scripts/channel_post.py ${DATE:+--date "$DATE"} > posts.json
           python3 - <<'EOF'
           import json, os
           d = json.load(open("posts.json"))
           d["mode"] = os.environ["MODE"]
+          if os.environ.get("MSG_ID"):
+              d["message_id"] = int(os.environ["MSG_ID"])
           json.dump(d, open("posts.json", "w"), ensure_ascii=False)
           print("dates:", [p["date"] for p in d["posts"]], "mode:", d["mode"])
           for p in d["posts"]:
