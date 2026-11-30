@@ -1285,6 +1285,17 @@ async def notice_button(q, ctx, act, nid):
     await send_notice(ctx.bot, int(nid), r["text"], "all", "Sean님")
 
 
+def has_hangul(text):
+    return bool(re.search(r"[\uac00-\ud7a3]", text))
+
+
+def bilingual(ko, en):
+    """단체방·채널 글: 한국어 아래에 영어. 이미 영어가 들어 있거나 번역이 없으면 그대로."""
+    if not has_hangul(ko) or not en or en == ko or "English" in ko:
+        return ko
+    return f"{ko}\n\n━━━━━━ English ━━━━━━\n{en}"
+
+
 async def send_notice(bot, nid, text, audience="all", by=""):
     """공지 발송. audience: all(봇 이용자 전원+단체방) / members(체험·유료 이용 중만) / group(단체방만)"""
     if audience == "group":
@@ -1294,17 +1305,25 @@ async def send_notice(bot, nid, text, audience="all", by=""):
             rows = c.execute("SELECT * FROM users").fetchall()
         users = [u["tg_id"] for u in rows if audience == "all" or is_active(u)]
     sent = 0
+    tr = {"ko": text}                     # 언어별 번역 (한 번만 만듦)
+    def in_lang(lang):
+        lang = lang if lang in LANGS else "en"
+        if lang not in tr:
+            tr[lang] = (tr_ai(text, lang) if has_hangul(text) else None) or text
+        return tr[lang]
     for uid in users:
+        lang = lang_of(uid)
         try:
-            await bot.send_message(uid, f"[포켓 공지]\n{text}")
+            await bot.send_message(uid, ("[포켓 공지]\n" if lang == "ko" else "[Foket Notice]\n") + in_lang(lang))
             sent += 1
         except Exception:
             pass
         await asyncio.sleep(0.05)
     ch = ""
+    group_text = bilingual(text, in_lang("en"))[:4096]   # 단체방·채널은 한국어 + 영어
     for target in ([] if audience == "members" else notice_targets()):
         try:
-            await bot.send_message(int(target) if target.lstrip("-").isdigit() else target, text)
+            await bot.send_message(int(target) if target.lstrip("-").isdigit() else target, group_text)
             ch += ", 단체방 게시"
         except Exception as e:
             ch += f", 단체방 게시 실패({e})"

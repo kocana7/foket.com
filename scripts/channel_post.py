@@ -20,18 +20,19 @@ MAX_AGE = int(os.environ.get("CHANNEL_MAX_AGE", "7"))    # 오늘(KST)보다 이
 KRW_PER_USD = 1420                                         # 홈페이지·초안과 같은 고정 환산
 KST = dt.timezone(dt.timedelta(hours=9))
 
-# 종목 코드 → (채널 글 이름, 이모지)
+# 종목 코드 → (한국어 이름, 영어 이름, 이모지)
 SYMS = {
-    "KOSPI": ("코스피200 선물", "🇰🇷"), "K200": ("코스피200 선물", "🇰🇷"),
-    "GC": ("골드 GC", "🥇"), "NQ": ("나스닥 NQ", "💻"), "ES": ("S&P500 ES", "🇺🇸"),
-    "CL": ("크루드오일 CL", "🛢"), "NG": ("천연가스 NG", "🔥"), "6B": ("영국 파운드 6B", "💷"),
-    "6E": ("유로 6E", "💶"), "6J": ("일본 엔 6J", "💴"), "SIL": ("실버 SIL", "🥈"), "SI": ("실버 SI", "🥈"),
-    "HG": ("구리 HG", "🟠"), "ZW": ("소맥 ZW", "🌾"), "ZS": ("대두 ZS", "🌱"), "ZC": ("옥수수 ZC", "🌽"),
-    "YM": ("다우 YM", "🇺🇸"), "RTY": ("러셀 RTY", "🇺🇸"), "HHI": ("항셍 HHI", "🇭🇰"),
+    "KOSPI": ("코스피200 선물", "KOSPI200 Futures", "🇰🇷"), "K200": ("코스피200 선물", "KOSPI200 Futures", "🇰🇷"),
+    "GC": ("골드", "Gold GC", "🥇"), "NQ": ("나스닥", "Nasdaq NQ", "💻"), "ES": ("S&P500", "S&P500 ES", "🇺🇸"),
+    "CL": ("크루드오일", "Crude Oil CL", "🛢"), "NG": ("천연가스", "Natural Gas NG", "🔥"), "6B": ("영국 파운드", "British Pound 6B", "💷"),
+    "6E": ("유로", "Euro 6E", "💶"), "6J": ("일본 엔", "Japanese Yen 6J", "💴"), "SIL": ("실버", "Silver SIL", "🥈"), "SI": ("실버", "Silver SI", "🥈"),
+    "HG": ("구리", "Copper HG", "🟠"), "ZW": ("소맥", "Wheat ZW", "🌾"), "ZS": ("대두", "Soybeans ZS", "🌱"), "ZC": ("옥수수", "Corn ZC", "🌽"),
+    "YM": ("다우", "Dow YM", "🇺🇸"), "RTY": ("러셀", "Russell RTY", "🇺🇸"), "HHI": ("항셍", "Hang Seng HHI", "🇭🇰"),
 }
 ORDER = ["KOSPI", "K200", "GC", "NQ", "ES", "YM", "RTY", "CL", "NG", "6B", "6E", "6J"]   # 초안과 같은 순서
 
 SLOGAN = "어떤 천재의 트레이딩 로직도 AI의 무한 학습 실적결과를 이길 수 없습니다."
+SLOGAN_EN = "No genius’s trading logic can beat the results of AI’s endless learning."
 LINE = "━━━━━━━━━━━━━━━"
 
 
@@ -69,38 +70,46 @@ def build(date, rows):
     win = sum(1 for r in rows if float(r["pnl"]) > 0)
     loss = sum(1 for r in rows if float(r["pnl"]) < 0)
     if win == n:
-        head = f"{n}종목 모두 수익"
+        head, head_en = f"{n}종목 모두 수익", f"All {n} in profit"
     else:
-        head = f"수익 {win} · 손실 {loss}" + (f" · 보합 {n - win - loss}" if n - win - loss else "")
+        flat = n - win - loss
+        head = f"수익 {win} · 손실 {loss}" + (f" · 보합 {flat}" if flat else "")
+        head_en = f"{win} wins · {loss} losses" + (f" · {flat} flat" if flat else "")
 
     d = dt.date.fromisoformat(date)
     e = html.escape
-    out = [f"<b>{LINE}</b>", f"<b>\"{e(SLOGAN)}\"</b>", f"<b>{LINE}</b>", "",
-           f"📊 <b>{d.month}월 {d.day}일 포켓 시그널 결과</b> (1계약 기준) · {e(head)}", ""]
+    out = [f"<b>{LINE}</b>", f"<b>\"{e(SLOGAN)}\"</b>", f"<i>\"{e(SLOGAN_EN)}\"</i>", f"<b>{LINE}</b>", "",
+           f"📊 <b>{d.month}월 {d.day}일 포켓 시그널 결과</b> · {e(head)}",
+           f"📊 <b>Foket Signal Results, {d.strftime('%b')} {d.day}</b> · {e(head_en)}",
+           "(1계약 기준 · per 1 contract)", ""]
     for r in rows:
-        name, emo = SYMS.get(r["sym"], (r.get("name") or r["sym"], "📈"))
+        ko, en, emo = SYMS.get(r["sym"], (r.get("name") or r["sym"], r["sym"], "📈"))
         if is_k200(r):
-            tag = "데일리"
+            tag = "데일리 Daily"
         elif r["sym"] == dsym:
-            tag = "데일리 해외 종목"
+            tag = "데일리 Daily"
         else:
-            tag = "셀렉트"
+            tag = "셀렉트 Select"
         cur = r.get("cur") or ("KRW" if is_k200(r) else "USD")
         res = money(r["pnl"], cur)
         if cur == "KRW":
             res += f" ({usd_of_krw(r['pnl'])})"
+        name = ko if ko == en else f"{ko} {en}"
         line = f"{emo} {e(name)} ({tag}): <b>{e(res)}</b>"
         if r.get("min_pnl") not in (None, ""):
-            line += f" (장중 최저 {e(money(r['min_pnl'], cur))})"
+            line += f"\n      장중 최저 Intraday low {e(money(r['min_pnl'], cur))}"
         out.append(line)
     out += ["",
             "수익도 장중 최저도 매일 그대로 공개합니다.",
+            "Every win, every loss, and the intraday low, published daily.",
             "<b>10일 무료 체험으로 게시된 실적을 검증하십시오.</b>",
-            "👉 무료 체험·1:1 상담 (봇): https://t.me/foket_center_bot",
-            "👉 전체 기록: https://www.foket.com/performance.html",
-            "💬 오픈채팅: https://open.kakao.com/o/gyTDkSne",
+            "<b>Verify these results with a 10-day free trial.</b>",
+            "👉 무료 체험·1:1 상담 Free trial & chat: https://t.me/foket_center_bot",
+            "👉 전체 기록 Full record: https://www.foket.com/performance.html",
+            "💬 오픈채팅 Open chat (KR): https://open.kakao.com/o/gyTDkSne",
             "",
-            "※ 신호 기준 1계약 결과이며 투자 참고용 정보입니다. 과거 결과가 미래 수익을 보장하지 않으며, 거래 책임은 이용자 본인에게 있습니다."]
+            "※ 신호 기준 1계약 결과이며 투자 참고용 정보입니다. 과거 결과가 미래 수익을 보장하지 않으며, 거래 책임은 이용자 본인에게 있습니다.",
+            "※ Signal-based results per 1 contract, for reference only. Past results do not guarantee future returns; trading decisions are your own responsibility."]
     return "\n".join(out)
 
 
