@@ -1391,6 +1391,14 @@ async def http_channel(request):
                 await bot.send_message(ADMIN_ID, text, parse_mode="HTML", disable_web_page_preview=True)
             out.append({"date": date, "result": "preview"})
             continue
+        if mode == "edit":   # 이미 올린 글 고치기: {"mode":"edit","message_id":3}
+            try:
+                await bot.edit_message_text(text, chat_id=RESULT_CHANNEL, message_id=int(d.get("message_id")),
+                                            parse_mode="HTML", disable_web_page_preview=True)
+                out.append({"date": date, "result": "edited"})
+            except Exception as e:
+                out.append({"date": date, "result": f"fail: {e}"})
+            continue
         if date in channel_posted():
             out.append({"date": date, "result": "already"})
             continue
