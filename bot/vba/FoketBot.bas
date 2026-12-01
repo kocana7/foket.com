@@ -2,7 +2,7 @@ Attribute VB_Name = "FoketBot"
 ' 포켓 로직 엑셀 → foket_center_bot 연결 (엑셀 2007 이상)
 '
 ' [봇 시트] 엑셀 1번·2번 모두 같은 양식 (시트 이름은 아래 SHEET_NAME)
-'   D열 종목명, E열 포지션, F열 진입가, G열 현재 평가손익, H열 진입시간, I열 청산손익
+'   D열 종목명, E열 포지션, F열 진입가, G열 현재 평가손익, H열 진입시간, I열 청산손익, J열 장중 최저
 '   3~4행 : 데일리 시그널 2종목 (한국선물 1 + 해외선물 1). 이 두 종목이 데일리 회원에게 갑니다
 '   6~28행: 셀렉트 시그널 종목 (이름이 "예비"로 시작하는 줄과 빈 줄은 건너뜀)
 '   E열 포지션: 매수 또는 매도. 그 밖의 값(빈칸, 0 등)은 모두 포지션 없음
@@ -138,7 +138,8 @@ Private Function RowJson(ws As Worksheet, r As Long, code As String, daily As Bo
             s = s & ",""" & JsonEsc(CellText(ws, r, c)) & """"
         End If
     Next c
-    RowJson = "[" & s & ",""" & IIf(daily, "Y", "") & """]"
+    ' 끝에 J열(장중 최저, 실적 기록용)을 붙임. 데일리 표시(H 자리 Y)는 그대로 8번째
+    RowJson = "[" & s & ",""" & IIf(daily, "Y", "") & """,""" & JsonEsc(MoneyText(ws, r, 10, code)) & """]"
 End Function
 
 ' 줄을 건너뛸지: 빈 줄, "예비"로 시작하는 줄, "아래 종목 중 택1" 같은 안내 문구

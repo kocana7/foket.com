@@ -42,7 +42,9 @@ def candidates(d):
         if pnl is None or (pnl == 0 and r["code"] not in traded):
             continue                              # 거래가 없던 종목은 기록하지 않음
         sym, name, cur = NAMES.get(r["code"], (r["code"], r.get("name") or r["code"], r.get("cur") or "USD"))
-        mn = r.get("min_total")
+        mn = r.get("min_sheet")                   # 시트 J열 장중 최저
+        if mn is None:
+            mn = r.get("min_total")               # J열이 안 왔으면 청산+평가손익 최저로 대신
         mn = min(mn, 0.0) if mn is not None else None
         if cur == "KRW":                          # 원화는 천 원 단위 (기존 기록과 같게)
             pnl = round(pnl / 1000) * 1000
