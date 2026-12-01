@@ -145,6 +145,9 @@ def init_db():
         CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
         CREATE TABLE IF NOT EXISTS relay(admin_msg_id INTEGER PRIMARY KEY, tg_id INTEGER);
         CREATE TABLE IF NOT EXISTS pos_log(at TEXT, src TEXT, code TEXT, name TEXT, pos TEXT);
+        CREATE TABLE IF NOT EXISTS pnl_day(day TEXT, code TEXT, name TEXT, daily INTEGER,
+          pnl REAL, pnl_text TEXT, min_total REAL, min_sheet REAL, min_text TEXT, cur TEXT, last_at TEXT, src TEXT,
+          PRIMARY KEY(day, code));        -- 거래일별 종목 청산손익(I열)과 장중 최저(J열, 없으면 I+G 최저로 계산). 실적 기록 자동화용
         """)
 
 
@@ -871,7 +874,7 @@ def position_text(u, lang):
         lines.append("")
         lines.append(f"■ {d[0]}" + (f" {d[1]}" if len(d) > 1 and d[1] else ""))
         for i in range(2, len(d)):
-            if str(d[i]).strip() == "" or i == DAILY_COL:   # 데일리 표시 열은 회원에게 안 보임
+            if str(d[i]).strip() == "" or i >= DAILY_COL:   # 데일리 표시 열과 그 뒤(J열 장중 최저)는 회원에게 안 보임
                 continue
             lab = labels[i] if i < len(labels) and labels[i] else ""
             lines.append(f"  {lab}: {d[i]}" if lab else f"  {d[i]}")
@@ -966,7 +969,7 @@ def fix_k200_row(cells):
         return cells
     cells = list(cells)
     cells[0], cells[1] = "K200", "코스피200"
-    for i in (4, 6):                        # G 현재 평가손익, I 청산손익
+    for i in (4, 6, 8):                     # G 현재 평가손익, I 청산손익, J 장중 최저
         if len(cells) > i and cells[i]:
             cells[i] = k200_money(cells[i])
     return cells
@@ -1006,6 +1009,50 @@ def keep_other_file(c, cells, src, now_dt):
     except Exception:
         return False
     return age < 60 and row_weight(old) > row_weight(cells)
+
+
+PNL_DAY_CUTOFF_H = int(os.environ.get("PNL_DAY_CUTOFF_H", "7"))   # KST 이 시각 전은 전날 거래일로 봄 (해외선물 아침 마감)
+
+
+def trading_day_of(now_dt):
+    """06:50 에 읽으면 전날 거래일. 실적 기록 날짜(records.json date)와 같은 기준."""
+    return (now_dt - dt.timedelta(hours=PNL_DAY_CUTOFF_H)).date().isoformat()
+
+
+def money_num(text, krw):
+    """'1,560,000원 ($1,099)' → 1560000 (원), '-$1,110' → -1110 (달러). 숫자가 없으면 None."""
+    text = str(text or "").strip()
+    if krw:
+        m = re.search(r"(-?)\s*([\d,]+(?:\.\d+)?)\s*원", text)
+        if m:
+            return float(m.group(2).replace(",", "")) * (-1 if m.group(1) else 1)
+    m = re.search(r"(-?)\s*\$?\s*([\d,]+(?:\.\d+)?)", text)
+    if not m or not any(ch.isdigit() for ch in m.group(2)):
+        return None
+    v = float(m.group(2).replace(",", "")) * (-1 if m.group(1) else 1)
+    if krw and "$" in text:
+        v = round(v * KRW_PER_USD / 1000) * 1000
+    return v
+
+
+def record_pnl(c, cells, daily, now_dt, src):
+    """엑셀 표 한 줄로 그 거래일의 청산손익(I열)과 장중 최저(J열)를 갱신.
+    J열이 없을 때를 위해 청산손익+평가손익의 최저(min_total)도 계산해 둠."""
+    code = cells[0]
+    krw = code == "K200"
+    pnl = money_num(cells[6], krw) if len(cells) > 6 else None
+    cur = money_num(cells[4], krw) if len(cells) > 4 else None
+    total = (pnl or 0) + (cur or 0)
+    jtext = cells[8] if len(cells) > 8 else ""      # J열 장중 최저 (데일리 표시 Y 다음 칸)
+    jmin = money_num(jtext, krw)
+    day = trading_day_of(now_dt)
+    r = c.execute("SELECT min_total FROM pnl_day WHERE day=? AND code=?", (day, code)).fetchone()
+    mn = total if r is None or r["min_total"] is None else min(r["min_total"], total)
+    c.execute("INSERT OR REPLACE INTO pnl_day(day, code, name, daily, pnl, pnl_text, min_total, min_sheet, min_text, cur, last_at, src) "
+              "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+              (day, code, cells[1] if len(cells) > 1 else "", daily, pnl, cells[6] if len(cells) > 6 else "",
+               mn, jmin, jtext, "KRW" if krw else "USD", now_dt.isoformat(timespec="seconds"), src))
+    c.execute("DELETE FROM pnl_day WHERE day < ?", ((now_dt - dt.timedelta(days=60)).date().isoformat(),))
 
 
 async def http_position(request):
@@ -1062,6 +1109,10 @@ async def http_position(request):
                 continue
             c.execute("INSERT OR REPLACE INTO positions(code, data, daily, at, src) VALUES(?,?,?,?,?)",
                       (cells[0], json.dumps(cells, ensure_ascii=False), daily, now, src))
+            try:
+                record_pnl(c, cells, daily, now_dt, src)
+            except Exception as e:
+                log.warning("record_pnl failed: %s", e)
             n += 1
         # 엑셀에서 10분 넘게 다시 오지 않은 줄(지운 종목, 예전 이름)은 정리. 엑셀이 꺼져 있을 때는 이 요청 자체가 없으므로 지워지지 않음
         old = (now_dt - dt.timedelta(minutes=10)).isoformat(timespec="seconds")
