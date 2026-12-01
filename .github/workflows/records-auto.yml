@@ -1,0 +1,88 @@
+name: Records auto
+
+# 화~토 아침: Sean님이 텔레그램 봇의 실적 확인 표에서 [승인 · 올리기]를 누르면,
+# 몇 분 안에 이 워크플로가 봇에서 승인된 실적을 가져와 public/records.json 에 넣고 main 에 올린 뒤
+# 홈페이지 배포 → 텔레그램 채널 결과 글까지 이어서 실행합니다. 승인된 것이 없으면 아무것도 하지 않습니다.
+on:
+  schedule:
+    - cron: "*/5 22-23 * * 1-5"   # KST 07:00~08:55 (화~토)
+    - cron: "*/5 0-2 * * 2-6"     # KST 09:00~11:55 (화~토)
+    - cron: "55 21 * * 1-5"       # KST 06:55
+  workflow_dispatch:
+
+concurrency: records-auto
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask bot for approved results
+        id: get
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ubuntu@34.212.176.114 \
+            'cd /opt/foket-bot && sudo ./venv/bin/python bot.py export-approved' > out.txt
+          cat out.txt
+          if grep -q '===DAILY_JSON===' out.txt; then echo "found=1" >> "$GITHUB_OUTPUT"; else echo "found=0" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.get.outputs.found == '1'
+        with:
+          ref: main
+          path: repo
+
+      - name: Write records.json and push to main
+        id: push
+        if: steps.get.outputs.found == '1'
+        run: |
+          cd repo
+          DAY=$(python3 -c "import json;t=open('../out.txt').read().split('===DAILY_JSON===')[1].strip().splitlines()[0];print(json.loads(t)['day'])")
+          echo "day=$DAY" >> "$GITHUB_OUTPUT"
+          TITLE_FILE=../title.txt python3 scripts/records_from_bot.py ../out.txt --apply --title
+          git config user.name "foket-records-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/records.json
+          if git diff --cached --quiet; then echo "변경 없음 (이미 같은 기록)"; else git commit -q -m "$(cat ../title.txt)" -m "엑셀 봇 시트 값, Sean님 텔레그램 승인" && git push origin HEAD:main; fi
+
+      - name: Deploy homepage
+        if: steps.get.outputs.found == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GITHUB_TOKEN 으로 올린 push 는 배포를 자동으로 부르지 않으므로 직접 실행
+          gh api -X POST repos/${{ github.repository }}/actions/workflows/deploy.yml/dispatches -f ref=main
+          sleep 15
+          RID=$(gh api "repos/${{ github.repository }}/actions/workflows/deploy.yml/runs?per_page=1&event=workflow_dispatch" --jq '.workflow_runs[0].id')
+          for i in $(seq 1 60); do
+            S=$(gh api repos/${{ github.repository }}/actions/runs/$RID --jq '.status + " " + (.conclusion // "")')
+            case "$S" in completed*) break;; esac; sleep 10
+          done
+          echo "deploy: $S"
+          case "$S" in "completed success") ;; *) exit 1;; esac
+
+      - name: Post channel result
+        if: steps.get.outputs.found == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 같은 날짜는 봇이 한 번만 올리므로 배포 뒤 자동 게시와 겹쳐도 안전
+          gh api -X POST repos/${{ github.repository }}/actions/workflows/channel-results.yml/dispatches \
+            -f ref=main -f "inputs[date]=${{ steps.push.outputs.day }}" -f "inputs[mode]=post"
+
+      - name: Mark done and tell Sean
+        if: steps.get.outputs.found == '1'
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ubuntu@34.212.176.114 \
+            "cd /opt/foket-bot && sudo ./venv/bin/python bot.py mark-done '${{ steps.push.outputs.day }}' 'https://www.foket.com'"
+
+      - name: Tell Sean if it failed
+        if: failure() && steps.get.outputs.found == '1'
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ubuntu@34.212.176.114 \
+            "cd /opt/foket-bot && sudo ./venv/bin/python -c \"import bot,urllib.parse,urllib.request; urllib.request.urlopen('https://api.telegram.org/bot'+bot.TOKEN+'/sendMessage', urllib.parse.urlencode({'chat_id':bot.ADMIN_ID,'text':'⚠️ 실적 자동 올리기 실패. GitHub Actions → Records auto 기록을 확인해 주세요. 다음 실행(5분 뒤)에 다시 시도합니다.'}).encode(), timeout=10)\""

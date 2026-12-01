@@ -69,6 +69,13 @@ def main():
         with open(RECORDS, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
         print(f"records.json: {d['day']} {len(recs)}건 반영")
+    if "--title" in sys.argv:
+        live = [r["name"] for r in recs if r["kind"] == "live"]
+        sysn = [r["name"] for r in recs if r["kind"] == "system"]
+        dd = dt.date.fromisoformat(d["day"])
+        parts = ([f"데일리: {'·'.join(live)}"] if live else []) + ([f"셀렉트: {'·'.join(sysn)}"] if sysn else [])
+        with open(os.environ.get("TITLE_FILE", "title.txt"), "w", encoding="utf-8") as f:
+            f.write(f"{dd.month}/{dd.day} 실적 기록 추가 ({', '.join(parts)})")
 
 
 if __name__ == "__main__":

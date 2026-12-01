@@ -665,6 +665,8 @@ async def admin_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _, act, uid = q.data.split(":")
     if act in ("notice_go", "notice_no"):
         return await notice_button(q, ctx, act, uid)
+    if act in ("rec_ok", "rec_no"):
+        return await rec_button(q, ctx, act, uid)
     uid = int(uid)
     u = get_user(uid)
     lang = lang_of(uid)
@@ -1519,6 +1521,176 @@ async def cmd_position(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(position_text(u, u["lang"] or "ko"))
 
 
+# ---------------------------------------------------------------- 실적 확인 (화~토 06:50)
+# 봇이 엑셀 표로 쌓은 그날 실적(pnl_day)을 Sean님께 보내 확인을 받고, [승인]을 누르면 GitHub 워크플로
+# Records auto 가 몇 분 안에 가져가 public/records.json 에 넣고 홈페이지·채널에 올림 (python bot.py export-approved).
+REC_TIME = os.environ.get("REC_TIME", "06:50")
+
+
+def rec_state(day):
+    with db() as c:
+        r = c.execute("SELECT v FROM settings WHERE k=?", (f"rec:{day}",)).fetchone()
+    return r["v"] if r else ""
+
+
+def set_rec_state(day, v):
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"rec:{day}", v))
+
+
+def rec_fixes(c, day):
+    """Sean님이 /rec 로 고친 값: {code: (pnl, low)}"""
+    out = {}
+    for r in c.execute("SELECT k, v FROM settings WHERE k LIKE ?", (f"recfix:{day}:%",)):
+        try:
+            out[r["k"].split(":")[2]] = tuple(json.loads(r["v"]))
+        except Exception:
+            pass
+    return out
+
+
+def rec_rows(day):
+    """그 거래일에 거래한 종목만: [{code, name, daily, pnl, low, cur, fixed}]"""
+    d0 = dt.datetime.fromisoformat(day).replace(hour=PNL_DAY_CUTOFF_H, tzinfo=KST)
+    with db() as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM pnl_day WHERE day=? ORDER BY daily DESC, code", (day,))]
+        traded = {r[0] for r in c.execute("SELECT code FROM pos_log WHERE at>=? AND at<?",
+                                          (d0.isoformat(timespec="seconds"), (d0 + dt.timedelta(days=1)).isoformat(timespec="seconds")))}
+        fixes = rec_fixes(c, day)
+    out = []
+    for r in rows:
+        low = r.get("min_sheet")
+        if low is None:
+            low = r.get("min_total")
+        pnl, fixed = r.get("pnl"), r["code"] in fixes
+        if fixed:
+            pnl, low = fixes[r["code"]]
+        if pnl is None or (pnl == 0 and r["code"] not in traded and not fixed):
+            continue
+        out.append({"code": r["code"], "name": "코스피200" if r["code"] == "K200" else (r.get("name") or r["code"]),
+                    "daily": r.get("daily") or 0, "pnl": pnl, "low": min(low, 0) if low is not None else None,
+                    "cur": r.get("cur") or "USD", "fixed": fixed})
+    for code, (pnl, low) in fixes.items():              # 표에 없던 종목을 /rec 로 더한 경우
+        if not any(o["code"] == code for o in out):
+            out.append({"code": code, "name": code, "daily": 0, "pnl": pnl, "low": min(low, 0), "cur": "KRW" if code == "K200" else "USD", "fixed": True})
+    return out
+
+
+def money_fmt(v, cur):
+    if v is None:
+        return "-"
+    return f"{v:,.0f}원" if cur == "KRW" else ("-$" if v < 0 else "$") + f"{abs(v):,.0f}"
+
+
+def rec_text(day, rows):
+    d = dt.date.fromisoformat(day)
+    wd = "월화수목금토일"[d.weekday()]
+    lines = [f"📊 {d:%m/%d}({wd}) 실적 확인", "엑셀 봇 시트 값입니다. 청산손익 / 장중 최저(J열)", ""]
+    for kind, flag in (("데일리", 1), ("셀렉트", 0)):
+        part = [r for r in rows if (r["daily"] and 1 or 0) == flag]
+        if not part:
+            continue
+        lines.append(f"[{kind}]")
+        for r in part:
+            lines.append(f"• {r['name']}({r['code']}): {money_fmt(r['pnl'], r['cur'])} / {money_fmt(r['low'], r['cur'])}"
+                         + (" ✏️" if r["fixed"] else ""))
+        lines.append("")
+    with db() as c:
+        open_pos = [(r["code"], json.loads(r["data"])) for r in c.execute("SELECT code, data FROM positions")]
+    held = [f"{code} {d[2]}" for code, d in open_pos if len(d) > 2 and d[2] in ("매수", "매도")]
+    if held:
+        lines.append("⚠️ 아직 보유 중: " + ", ".join(held) + " (청산손익에 안 들어감)")
+        lines.append("")
+    lines.append("맞으면 [승인 · 올리기]를 눌러 주세요. 몇 분 안에 홈페이지와 채널에 올라갑니다.")
+    lines.append("고칠 값: /rec 종목코드 청산손익 장중최저  (예: /rec NQ -7450 -8470)")
+    return "\n".join(lines)
+
+
+def rec_kb(day):
+    k = day.replace("-", "")
+    return KM([[B("승인 · 올리기", callback_data=f"adm:rec_ok:{k}"), B("보류", callback_data=f"adm:rec_no:{k}")]])
+
+
+async def send_rec(bot, day):
+    rows = rec_rows(day)
+    if not rows:
+        await bot.send_message(ADMIN_ID, f"📊 {day} 실적: 엑셀 봇 시트에 그날 거래 기록이 없습니다. 거래가 있었다면 엑셀이 켜져 있었는지 확인해 주세요.\n"
+                                         f"직접 넣기: /rec {day} 종목코드 청산손익 장중최저")
+        return
+    if rec_state(day) not in ("ok", "done"):
+        set_rec_state(day, "wait")
+    await bot.send_message(ADMIN_ID, rec_text(day, rows), reply_markup=rec_kb(day))
+
+
+async def rec_job(ctx: ContextTypes.DEFAULT_TYPE):
+    now = dt.datetime.now(KST)
+    if now.weekday() not in (1, 2, 3, 4, 5):           # 화~토 아침만 (전날 월~금 거래)
+        return
+    day = trading_day_of(now)
+    if not is_trading(dt.date.fromisoformat(day)) or rec_state(day) == "done" or not ADMIN_ID:
+        return
+    await send_rec(ctx.bot, day)
+
+
+async def rec_button(q, ctx, act, k):
+    day = f"{k[:4]}-{k[4:6]}-{k[6:]}"
+    st = rec_state(day)
+    if st == "done":
+        return await q.edit_message_text(q.message.text + "\n\n(이미 올라갔습니다)")
+    if act == "rec_ok":
+        set_rec_state(day, "ok")
+        return await q.edit_message_text(q.message.text + "\n\n✅ 승인. 몇 분 안에 홈페이지·채널에 올라가고 완료 알림을 드립니다.")
+    set_rec_state(day, "hold")
+    await q.edit_message_text(q.message.text + "\n\n⏸ 보류. /rec 로 값을 고치면 표를 다시 보내 드립니다. /rec 만 보내면 표를 다시 받습니다.")
+
+
+async def cmd_rec(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """운영자: /rec → 직전 거래일 표 다시 받기, /rec NQ -7450 -8470 → 값 고치기, /rec 2026-12-01 NQ ... → 날짜 지정"""
+    if update.effective_user is None or update.effective_user.id != ADMIN_ID:
+        return
+    a = list(ctx.args or [])
+    day = trading_day_of(dt.datetime.now(KST))
+    if a and re.match(r"^\d{4}-\d{2}-\d{2}$", a[0]):
+        day = a.pop(0)
+    if a:
+        try:
+            code = a[0].upper()
+            code = "K200" if is_k200(code) or code in ("KOSPI", "K200") else code
+            pnl = float(a[1].replace(",", ""))
+            low = float(a[2].replace(",", "")) if len(a) > 2 else 0.0
+        except Exception:
+            return await update.message.reply_text("예: /rec NQ -7450 -8470  (종목코드 청산손익 장중최저, 코스피200은 원 단위)")
+        with db() as c:
+            c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recfix:{day}:{code}", json.dumps([pnl, low])))
+        if rec_state(day) == "done":
+            set_rec_state(day, "wait")
+    await send_rec(ctx.bot, day)
+
+
+def export_approved():
+    """GitHub 워크플로용: 승인됐지만 아직 안 올린 가장 이른 거래일 실적을 DAILY_JSON 으로 출력."""
+    with db() as c:
+        days = sorted(r["k"][4:] for r in c.execute("SELECT k FROM settings WHERE k LIKE 'rec:%' AND v='ok'"))
+    if not days:
+        print("NO_APPROVED")
+        return
+    day = days[0]
+    rows = [{"day": day, "code": r["code"], "name": r["name"], "daily": r["daily"], "pnl": r["pnl"],
+             "min_sheet": r["low"], "cur": r["cur"]} for r in rec_rows(day)]
+    print("===DAILY_JSON===")
+    print(json.dumps({"day": day, "rows": rows, "traded": [r["code"] for r in rows], "approved": True}, ensure_ascii=False))
+
+
+def mark_done(day, note=""):
+    """GitHub 워크플로용: 올린 날짜를 완료로 표시하고 Sean님께 알림."""
+    set_rec_state(day, "done")
+    if TOKEN and ADMIN_ID:
+        import urllib.parse, urllib.request
+        text = f"✅ {day} 실적을 홈페이지에 올렸습니다. 텔레그램 채널 결과 글도 이어서 자동 게시됩니다." + (f"\n{note}" if note else "")
+        data = urllib.parse.urlencode({"chat_id": ADMIN_ID, "text": text}).encode()
+        urllib.request.urlopen(f"https://api.telegram.org/bot{TOKEN}/sendMessage", data, timeout=10)
+
+
 # ---------------------------------------------------------------- 실행
 async def main():
     if not TOKEN:
@@ -1538,10 +1710,13 @@ async def main():
     app.add_handler(CommandHandler("channeltest", cmd_channeltest))
     app.add_handler(CommandHandler("signal", cmd_signal))
     app.add_handler(CommandHandler("position", cmd_position))
+    app.add_handler(CommandHandler("rec", cmd_rec))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.CONTACT, on_contact))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.job_queue.run_daily(daily_job, time=dt.time(7, 0, tzinfo=KST))
+    rh, rm = (int(x) for x in REC_TIME.split(":"))
+    app.job_queue.run_daily(rec_job, time=dt.time(rh, rm, tzinfo=KST))
     app.job_queue.run_repeating(feed_watch_job, interval=60, first=120)
 
     web_app = web.Application()
@@ -1560,4 +1735,10 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "export-approved":      # GitHub 워크플로 Records auto
+        export_approved()
+    elif len(sys.argv) > 2 and sys.argv[1] == "mark-done":
+        mark_done(sys.argv[2], " ".join(sys.argv[3:]))
+    else:
+        asyncio.run(main())
