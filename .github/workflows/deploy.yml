@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:   # 실적 자동 기록(Records auto)이 main에 올린 뒤 배포를 부름
 
 jobs:
   deploy:
