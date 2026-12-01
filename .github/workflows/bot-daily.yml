@@ -43,7 +43,7 @@ jobs:
           for r in c.execute("SELECT code, data, daily, at FROM positions ORDER BY rowid"):
               d = json.loads(r["data"])
               out["positions"].append({"code": r["code"], "name": d[1] if len(d) > 1 else "", "pos": d[2] if len(d) > 2 else "",
-                                       "cur_pnl": d[4] if len(d) > 4 else "", "closed_pnl": d[6] if len(d) > 6 else "",
+                                       "cur_pnl": d[4] if len(d) > 4 else "", "closed_pnl": d[6] if len(d) > 6 else "", "low_j": d[8] if len(d) > 8 else "(J열 안 옴)",
                                        "daily": r["daily"], "at": r["at"]})
           print("===DAILY_JSON===")
           print(json.dumps(out, ensure_ascii=False))
