@@ -1741,6 +1741,8 @@ async def rec_button(q, ctx, act, k):
     if act == "rec_ok":
         if st == "ok":
             return await q.edit_message_text(q.message.text + "\n\n(이미 승인됨, 올리는 중)")
+        with db() as c:                              # 승인한 표 그대로 올리도록 그 순간 값을 저장
+            c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recsnap:{day}", json.dumps(rec_rows(day), ensure_ascii=False)))
         set_rec_state(day, "ok")
         return await rec_mark_all(ctx.bot, day, q, f"\n\n✅ 승인 ({who_}). 몇 분 안에 홈페이지·채널에 올라가고 완료 알림을 드립니다.")
     set_rec_state(day, "hold")
@@ -1765,8 +1767,10 @@ async def cmd_rec(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return await update.message.reply_text("예: /rec NQ -7450 -8470  (종목코드 청산손익 장중최저, 코스피200은 원 단위)")
         with db() as c:
             c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recfix:{day}:{code}", json.dumps([pnl, low])))
-        if rec_state(day) == "done":
+        if rec_state(day) in ("ok", "done"):        # 승인 뒤 고치면 다시 승인받음
             set_rec_state(day, "wait")
+        with db() as c:
+            c.execute("DELETE FROM settings WHERE k=?", (f"recsnap:{day}",))
     await send_rec(ctx.bot, day)
 
 
@@ -1778,8 +1782,11 @@ def export_approved():
         print("NO_APPROVED")
         return
     day = days[0]
+    with db() as c:
+        snap = c.execute("SELECT v FROM settings WHERE k=?", (f"recsnap:{day}",)).fetchone()
+    src_rows = json.loads(snap["v"]) if snap else rec_rows(day)
     rows = [{"day": day, "code": r["code"], "name": r["name"], "daily": r["daily"], "pnl": r["pnl"],
-             "min_sheet": r["low"], "cur": r["cur"]} for r in rec_rows(day)]
+             "min_sheet": r["low"], "cur": r["cur"]} for r in src_rows]
     print("===DAILY_JSON===")
     print(json.dumps({"day": day, "rows": rows, "traded": [r["code"] for r in rows], "approved": True}, ensure_ascii=False))
 
