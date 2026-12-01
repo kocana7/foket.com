@@ -1718,6 +1718,28 @@ async def rec_job(ctx: ContextTypes.DEFAULT_TYPE):
     await send_rec(ctx.bot, day)
 
 
+GH_DISPATCH_TOKEN = os.environ.get("GH_DISPATCH_TOKEN", "")
+GH_REPO = os.environ.get("GH_REPO", "kocana7/foket.com")
+
+
+async def kick_records_auto():
+    """승인 즉시 GitHub 'Records auto' 워크플로 실행 (토큰이 있을 때). 없으면 5분 예약 실행이 가져감."""
+    if not GH_DISPATCH_TOKEN:
+        return False
+    import aiohttp
+    try:
+        async with aiohttp.ClientSession() as s:
+            async with s.post(f"https://api.github.com/repos/{GH_REPO}/actions/workflows/records-auto.yml/dispatches",
+                              json={"ref": "main"}, timeout=aiohttp.ClientTimeout(total=15),
+                              headers={"Authorization": f"Bearer {GH_DISPATCH_TOKEN}", "Accept": "application/vnd.github+json"}) as r:
+                if r.status == 204:
+                    return True
+                log.warning("records-auto dispatch %s: %s", r.status, (await r.text())[:200])
+    except Exception as e:
+        log.warning("records-auto dispatch failed: %s", e)
+    return False
+
+
 async def rec_mark_all(bot, day, q, note):
     """같은 표를 받은 모든 계정의 메시지에 처리 결과를 붙이고 버튼을 없앰."""
     with db() as c:
@@ -1744,6 +1766,7 @@ async def rec_button(q, ctx, act, k):
         with db() as c:                              # 승인한 표 그대로 올리도록 그 순간 값을 저장
             c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recsnap:{day}", json.dumps(rec_rows(day), ensure_ascii=False)))
         set_rec_state(day, "ok")
+        await kick_records_auto()
         return await rec_mark_all(ctx.bot, day, q, f"\n\n✅ 승인 ({who_}). 몇 분 안에 홈페이지·채널에 올라가고 완료 알림을 드립니다.")
     set_rec_state(day, "hold")
     await rec_mark_all(ctx.bot, day, q, f"\n\n⏸ 보류 ({who_}). /rec 로 값을 고치면 표를 다시 보내 드립니다. /rec 만 보내면 표를 다시 받습니다.")
