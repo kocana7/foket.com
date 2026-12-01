@@ -25,6 +25,9 @@ jobs:
           sudo sh -c 'cat /var/log/nginx/access.log.1 /var/log/nginx/access.log 2>/dev/null' | grep -h "/bot-api/signal" | tail -n 30 | awk '{print $4, $9}'
           echo "== 봇 오류 (최근 24시간, 숫자·토큰은 가림) =="
           sudo journalctl -u foket-bot --since "24 hours ago" --no-pager 2>/dev/null | grep -Ei "error|exception|traceback" | sed -E 's/bot[0-9]+:[A-Za-z0-9_-]+/bot***/g; s/[0-9]{6,}/***/g' | tail -n 15
+          echo "== 봇 기록 (실적 확인, 최근) =="
+          sudo journalctl -u foket-bot --since "3 hours ago" --no-pager 2>/dev/null | grep -Ei "rec|job|error|exception|Traceback|File |Error" | sed -E 's/bot[0-9]+:[A-Za-z0-9_-]+/bot***/g' | tail -n 60
+          sudo /opt/foket-bot/venv/bin/python -c "import sqlite3;c=sqlite3.connect('/opt/foket-bot/foket_bot.db');print(c.execute(\"select k,v from settings where k like 'rec%'\").fetchall())"
           echo "== 봇 DB =="
           sudo /opt/foket-bot/venv/bin/python - <<'PY'
           import sqlite3, json
