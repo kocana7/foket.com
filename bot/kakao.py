@@ -1,0 +1,299 @@
+"""카카오 오픈채팅방에 올릴 글을 만듭니다 (마케팅팀 덜룩이 · 플랜 승인 12/2).
+
+Claude 와 봇은 카카오톡에 직접 올릴 수 없으므로, 봇이 정해진 시각에 이 글을 Sean님 텔레그램으로 보내고
+Sean님이 복사해 오픈채팅방에 붙여 넣습니다.
+
+- 08:20 (거래일) 아침 결과: 전 거래일 신호 결과 요약 (손실도 그대로)
+- 12:30 (거래일) 낮 한마디: 요일별로 바뀌는 짧은 글
+- 20:30 (거래일) 저녁 안내: 무료 체험·1:1 상담 안내
+- 토 10:00 주간 리포트, 매월 1일 10:00 월간 리포트
+
+표기 원칙: 1계약·신호 기준, 손실도 공개, 수익 보장·'누구나 번다' 표현 금지, 실시간 신호·포지션은 싣지 않음
+(오픈채팅은 양방향 방이라 신호는 텔레그램 봇에서만), ROF 교육 문구 없음 (보류 기간).
+
+  python3 kakao.py                 # 오늘 보낼 글 전부 화면에 출력 (확인용)
+  python3 kakao.py 2026-12-05      # 그날 기준으로 출력
+"""
+import datetime as dt, json, os
+
+BOT_LINK = "https://t.me/foket_center_bot?start=kakao"   # start=kakao: 오픈채팅에서 온 분을 따로 셈
+RECORD_LINK = "https://www.foket.com/performance.html"
+CHANNEL_LINK = "https://t.me/foketcenter"
+HOME_LINK = "https://www.foket.com"
+OPENCHAT_LINK = "https://open.kakao.com/o/gyTDkSne"
+SLOGAN = "어떤 천재의 트레이딩 로직도 AI의 무한 학습 실적결과를 이길 수 없습니다."
+DISCLAIMER = "※ 신호 기준 1계약 결과 · 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다."
+
+NAMES = {"KOSPI": "코스피200", "K200": "코스피200", "GC": "골드", "NQ": "나스닥", "ES": "S&P500", "YM": "다우",
+         "RTY": "러셀", "CL": "크루드오일", "NG": "천연가스", "6B": "영국 파운드", "6E": "유로", "6J": "일본 엔",
+         "SI": "실버", "SIL": "실버", "HG": "구리", "ZW": "소맥", "ZS": "대두", "ZC": "옥수수", "HHI": "항셍"}
+ORDER = ["KOSPI", "K200", "GC", "NQ", "ES", "YM", "RTY", "CL", "NG", "6B", "6E", "6J"]
+WD = "월화수목금토일"
+
+
+# ---------------------------------------------------------------- 기록
+def load_records(path):
+    """records.json → {날짜: [행]} (홈페이지 '결과'와 같은 기준: kind system/live, 손익 있는 행)"""
+    by = {}
+    with open(path, encoding="utf-8") as f:
+        for r in json.load(f)["records"]:
+            if r.get("kind") in ("live", "system") and r.get("pnl") not in (None, ""):
+                by.setdefault(r["date"], []).append(r)
+    return by
+
+
+def is_k200(sym):
+    return sym in ("KOSPI", "K200")
+
+
+def name_of(r):
+    return NAMES.get(r["sym"], r.get("name") or r["sym"])
+
+
+def cur_of(r):
+    return r.get("cur") or ("KRW" if is_k200(r["sym"]) else "USD")
+
+
+def money(v, cur):
+    v = float(v)
+    sign = "+" if v > 0 else ("-" if v < 0 else "")
+    return f"{sign}{abs(v):,.0f}원" if cur == "KRW" else f"{sign}${abs(v):,.0f}"
+
+
+def daily_overseas(rows):
+    """그날 데일리 해외 종목: 'live' 로 표시된 해외 종목, 없으면 골드 (채널 글과 같은 규칙)"""
+    live = [r["sym"] for r in rows if not is_k200(r["sym"]) and r.get("kind") == "live"]
+    if live:
+        return live[0]
+    return "GC" if any(r["sym"] == "GC" for r in rows) else None
+
+
+def sort_rows(rows):
+    rows = sorted(rows, key=lambda r: (ORDER.index(r["sym"]) if r["sym"] in ORDER else 99, r["sym"]))
+    dsym = daily_overseas(rows)
+    rows.sort(key=lambda r: 0 if is_k200(r["sym"]) else (1 if r["sym"] == dsym else 2))
+    return rows, dsym
+
+
+def head_of(pnls):
+    n, win, loss = len(pnls), sum(1 for p in pnls if p > 0), sum(1 for p in pnls if p < 0)
+    if win == n:
+        return f"{n}종목 모두 수익 ✅"
+    flat = n - win - loss
+    return f"수익 {win} · 손실 {loss}" + (f" · 보합 {flat}" if flat else "")
+
+
+def footer():
+    return ["",
+            "수익도 손실도 매일 그대로 공개합니다.",
+            "10거래일 무료 체험으로 직접 확인해 보세요.",
+            f"무료 체험·1:1 상담 👉 {BOT_LINK}",
+            f"전체 기록 👉 {RECORD_LINK}",
+            DISCLAIMER]
+
+
+# ---------------------------------------------------------------- 아침 결과 (거래일 08:20)
+def morning_text(date, rows):
+    rows, dsym = sort_rows(rows)
+    d = dt.date.fromisoformat(date)
+    out = [f"☀️ [포켓 시그널 {d.month}/{d.day}({WD[d.weekday()]}) 결과] {head_of([float(r['pnl']) for r in rows])}", ""]
+    for r in rows:
+        tag = "데일리" if is_k200(r["sym"]) or r["sym"] == dsym else "셀렉트"
+        out.append(f"[{tag}] {name_of(r)} {money(r['pnl'], cur_of(r))}")
+    out.append("(신호 기준 1계약)")
+    return "\n".join(out + footer())
+
+
+# ---------------------------------------------------------------- 낮 한마디 (거래일 12:30, 요일·주차별로 바뀜)
+NOON = {
+    0: [  # 월: 시스템 트레이딩
+        "💡 시스템 트레이딩이란?\n\n사람의 감이 아니라 정해진 규칙(로직)이 매수·매도를 판단하는 방식입니다. "
+        "포켓은 수년치 데이터를 학습한 자동 시스템이 신호를 냅니다.\n같은 상황에서는 늘 같은 판단을 하기 때문에, "
+        "공포나 욕심에 흔들리지 않는 것이 가장 큰 장점입니다.",
+        "💡 감으로 하는 매매 vs 시스템 매매\n\n감으로 하는 매매는 어제와 오늘의 판단이 다를 수 있습니다. "
+        "시스템 매매는 규칙이 같으니 결과를 기록하고 검증할 수 있습니다.\n그래서 포켓은 매일 결과를 손실까지 그대로 공개합니다.",
+        f"💡 포켓의 생각\n\n\"{SLOGAN}\"\n\n사람은 하루에 몇 개의 차트를 보지만, 시스템은 수년치 데이터를 쉬지 않고 학습합니다.",
+    ],
+    1: [  # 화: 신호 받는 법
+        "📲 포켓 신호는 어떻게 받나요?\n\n1. 텔레그램에서 포켓 봇을 엽니다\n2. 무료체험 신청 (이름·연락처)\n"
+        "3. 데일리(코스피200 + 해외 1종목) 또는 셀렉트(원하는 1종목) 선택\n4. 승인되면 다음 거래일부터 10거래일 동안 신호가 옵니다\n\n"
+        f"👉 {BOT_LINK}",
+        "📲 데일리와 셀렉트, 뭐가 다른가요?\n\n• 데일리: 코스피200 + 그날 엄격히 고른 해외선물 1종목\n"
+        "• 셀렉트: 원하는 해외선물 1종목을 직접 고름\n\n둘 다 무료 체험 10거래일이 있고, 이용 중에도 봇 메뉴에서 바꿀 수 있습니다.",
+        "📲 신호가 오면 어떻게 하나요?\n\n신호는 매수·매도 시점을 알려 드리는 참고 정보입니다. "
+        "실제 거래 여부와 수량은 본인이 판단합니다.\n봇에서 '현재 포지션'을 누르면 지금 상태도 언제든 볼 수 있습니다.",
+    ],
+    2: [  # 수: 손실 관리
+        "🛡 손실 관리 원칙\n\n시스템도 매일 이기지는 않습니다. 중요한 것은 손실 난 날을 감추지 않고, "
+        "길게 보았을 때의 결과를 확인하는 것입니다.\n포켓이 손실 난 날도 그대로 올리는 이유입니다.",
+        "🛡 선물 거래 전에 꼭 기억할 것\n\n• 선물은 원금 이상 손실이 날 수 있습니다\n• 감당할 수 있는 금액으로만\n"
+        "• 한 번의 결과보다 긴 기간의 기록을 보세요\n\n무료 체험으로 먼저 충분히 지켜보시길 권합니다.",
+        "🛡 왜 1계약 기준으로 공개하나요?\n\n계좌 크기는 사람마다 다르기 때문에, 누구나 같은 기준으로 비교할 수 있도록 "
+        "신호 기준 1계약 손익으로 공개합니다. 수수료·슬리피지에 따라 실제 계좌와는 차이가 날 수 있습니다.",
+    ],
+    3: [  # 목: Q&A
+        "❓ 자주 묻는 질문\n\nQ. 신호는 하루에 몇 번 오나요?\nA. 정해져 있지 않습니다. 시장 상황에 따라 시스템이 판단할 때만 옵니다.\n\n"
+        "궁금한 점은 이 방에 편하게 남겨 주세요.",
+        "❓ 자주 묻는 질문\n\nQ. 무료 체험이 끝나면 자동으로 결제되나요?\nA. 아닙니다. 체험이 끝날 즈음 안내만 드리고, "
+        "원하시는 분만 신청하시면 됩니다.\n\n궁금한 점은 이 방에 편하게 남겨 주세요.",
+        "❓ 자주 묻는 질문\n\nQ. 해외에서도 받을 수 있나요?\nA. 네. 봇은 8개 언어로 상담하고, 해외 결제도 안내해 드립니다.\n\n"
+        "궁금한 점은 이 방에 편하게 남겨 주세요.",
+    ],
+}
+EVENING = [
+    f"🌙 오늘도 수고 많으셨습니다.\n\n포켓 신호가 궁금하셨다면 10거래일 무료로 먼저 받아 보세요. 카드 등록 없이, 텔레그램 봇에서 바로 신청됩니다.\n👉 {BOT_LINK}",
+    f"🌙 1:1로 물어보고 싶은 게 있으신가요?\n\n포켓 봇에 글로 남기시면 바로 답을 드립니다. 어려운 내용은 담당자가 직접 답합니다.\n👉 {BOT_LINK}",
+    f"🌙 매일 결과를 텔레그램으로도 받아 보세요.\n\n포켓 텔레그램 채널에 매일 아침 전날 결과가 올라옵니다.\n👉 {CHANNEL_LINK}\n무료 체험 👉 {BOT_LINK}",
+    f"🌙 오늘 밤 해외선물 장도 포켓 시스템이 지켜봅니다.\n\n결과는 내일 아침 이 방에 손실까지 그대로 올라옵니다.\n무료 체험 10거래일 👉 {BOT_LINK}",
+]
+
+
+def week_no(d):
+    return d.isocalendar()[1]
+
+
+def noon_text(d, records):
+    """d: 오늘 날짜. 금요일은 이번 주 중간 요약."""
+    if d.weekday() == 4:
+        return week_summary_text(d, records, mid=True)
+    if d.weekday() > 4:
+        return None
+    pool = NOON[d.weekday()]
+    return pool[week_no(d) % len(pool)]
+
+
+def evening_text(d):
+    return EVENING[(week_no(d) * 5 + d.weekday()) % len(EVENING)]
+
+
+# ---------------------------------------------------------------- 주간·월간
+def totals(records, dates):
+    """종목별 합계와 수익·손실 일수: [(sym, name, cur, sum, win, loss)]"""
+    acc = {}
+    for d in dates:
+        for r in records.get(d, []):
+            k = "K200" if is_k200(r["sym"]) else r["sym"]
+            a = acc.setdefault(k, [name_of(r), cur_of(r), 0.0, 0, 0])
+            p = float(r["pnl"])
+            a[2] += p
+            a[3] += p > 0
+            a[4] += p < 0
+    keys = sorted(acc, key=lambda k: (ORDER.index(k) if k in ORDER else 99, k))
+    keys.sort(key=lambda k: 0 if is_k200(k) else 1)
+    return [(k, *acc[k]) for k in keys]
+
+
+def total_lines(rows):
+    out = []
+    for _, name, cur, s, win, loss in rows:
+        out.append(f"• {name} {money(s, cur)} (수익 {win}일 · 손실 {loss}일)")
+    return out
+
+
+def week_dates(d, records):
+    """d 가 속한 주(월~금)의 기록 날짜"""
+    mon = d - dt.timedelta(days=d.weekday())
+    return [x for x in sorted(records) if mon.isoformat() <= x <= (mon + dt.timedelta(days=4)).isoformat()]
+
+
+def week_summary_text(d, records, mid=False):
+    dates = week_dates(d, records)
+    if not dates:
+        return None
+    rows = totals(records, dates)
+    a, b = dt.date.fromisoformat(dates[0]), dt.date.fromisoformat(dates[-1])
+    title = "📊 이번 주 지금까지" if mid else "📊 [포켓 주간 리포트]"
+    out = [f"{title} ({a.month}/{a.day}~{b.month}/{b.day}, {len(dates)}거래일)", "", *total_lines(rows), "(신호 기준 1계약 합계)"]
+    if not mid:
+        out += ["", f"\"{SLOGAN}\""]
+    return "\n".join(out + footer())
+
+
+def weekly_text(d, records):
+    """토요일: 막 끝난 주(월~금)"""
+    return week_summary_text(d - dt.timedelta(days=1), records)
+
+
+def monthly_text(d, records):
+    """매월 1일: 지난달"""
+    last = d.replace(day=1) - dt.timedelta(days=1)
+    pre = last.strftime("%Y-%m")
+    dates = [x for x in sorted(records) if x.startswith(pre)]
+    if not dates:
+        return None
+    rows = totals(records, dates)
+    days = {"win": 0, "loss": 0}
+    for x in dates:                       # 그날 전체 합(원은 달러로 환산하지 않고 종목 수 기준으로 셈)
+        ps = [float(r["pnl"]) for r in records[x]]
+        days["win"] += sum(1 for p in ps if p > 0)
+        days["loss"] += sum(1 for p in ps if p < 0)
+    out = [f"📅 [포켓 {last.month}월 리포트] {len(dates)}거래일", "", *total_lines(rows),
+           f"종목·일 기준 수익 {days['win']}번 · 손실 {days['loss']}번", "(신호 기준 1계약 합계)", "", f"\"{SLOGAN}\""]
+    return "\n".join(out + footer())
+
+
+# ---------------------------------------------------------------- 방 세팅 (처음 1회)
+GREETING = """안녕하세요, 포켓닷컴 Sean입니다 😊
+
+그동안 조용했던 방에 오랜만에 인사드립니다.
+말없이 오래 기다려 주신 여러분, 정말 감사합니다 🙏
+
+오늘부터 이 방을 본격적으로 시작합니다!
+
+📌 포켓닷컴은?
+수년치 데이터를 학습한 AI 자동 시스템이 해외선물과 코스피200의 매수·매도 신호를 내는 시스템 트레이딩 서비스입니다.
+
+"{slogan}"
+
+📌 이 방에서는 이렇게 합니다
+☀️ 매일 아침: 전날 신호 결과를 손실까지 그대로 공개
+💡 점심: 시스템 트레이딩 이야기, 자주 묻는 질문
+📊 토요일: 한 주 결과 정리
+
+실시간 신호는 텔레그램 포켓 봇에서 받으실 수 있고,
+지금 10거래일 무료 체험을 신청하실 수 있습니다.
+궁금한 건 이 방에 편하게 물어보시거나 봇에 1:1로 남겨 주세요.
+
+무료 체험·1:1 상담 👉 {bot}
+전체 기록 👉 {record}
+
+앞으로 매일 찾아뵙겠습니다. 잘 부탁드립니다! 🙌
+
+※ 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다.""".format(slogan=SLOGAN, bot=BOT_LINK, record=RECORD_LINK)
+
+
+def setup_texts():
+    return [
+        ("첫 인사말 (Sean 12/2 요청)", GREETING),
+        ("방 이름", "포켓 시그널 | 해외선물·코스피200 매일 손익 공개"),
+        ("해시태그", "해외선물, 코스피200, 시스템트레이딩, 자동매매, 나스닥선물"),
+        ("방 소개", f"\"{SLOGAN}\"\n포켓 자동 시스템의 신호 결과를 매일 아침 손실까지 그대로 공개합니다.\n"
+                   f"무료 체험 10거래일 · 1:1 상담: 텔레그램 포켓 봇"),
+        ("공지 (고정)", "📌 포켓 시그널 오픈채팅방 안내\n\n"
+                      "• 매일 아침 전 거래일 신호 결과(1계약 기준)를 손실까지 그대로 올립니다\n"
+                      "• 실시간 매수·매도 신호는 이 방이 아니라 텔레그램 포켓 봇에서만 보내 드립니다\n"
+                      "• 광고·도배·다른 리딩방 홍보는 안내 없이 내보냅니다\n"
+                      "• 서로 존중해 주세요\n\n"
+                      f"무료 체험 10거래일·1:1 상담 👉 {BOT_LINK}\n"
+                      f"전체 기록 👉 {RECORD_LINK}\n"
+                      f"텔레그램 채널 👉 {CHANNEL_LINK}\n\n"
+                      "※ 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다. 거래 판단과 책임은 본인에게 있습니다."),
+        ("입장 환영 메시지 (방장봇)", "반갑습니다! 포켓 시그널 방입니다 👋\n매일 아침 전날 결과가 올라옵니다.\n"
+                               f"무료 체험·1:1 상담은 여기서 👉 {BOT_LINK}"),
+        ("키워드 자동응답: 체험", f"무료 체험은 10거래일, 텔레그램 포켓 봇에서 바로 신청됩니다 👉 {BOT_LINK}"),
+        ("키워드 자동응답: 가격", f"유료 이용권은 20거래일 50만원입니다. 먼저 10거래일 무료 체험으로 확인해 보세요 👉 {BOT_LINK}"),
+        ("키워드 자동응답: 실적", f"전체 기록은 홈페이지에서 날짜별로 볼 수 있습니다 👉 {RECORD_LINK}"),
+    ]
+
+
+if __name__ == "__main__":
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    recs = load_records(os.environ.get("RECORDS_PATH") or os.path.join(here, "..", "public", "records.json"))
+    d = dt.date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else dt.date.today()
+    prev = max((x for x in recs if x < d.isoformat()), default=None)
+    print("===== 아침 =====\n" + (morning_text(prev, recs[prev]) if prev else "(기록 없음)"))
+    print("\n===== 낮 =====\n" + str(noon_text(d, recs)))
+    print("\n===== 저녁 =====\n" + evening_text(d))
+    print("\n===== 주간 (토) =====\n" + str(weekly_text(d + dt.timedelta(days=(5 - d.weekday()) % 7), recs)))
+    print("\n===== 월간 (1일) =====\n" + str(monthly_text(d.replace(day=1), recs)))
