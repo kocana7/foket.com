@@ -26,6 +26,8 @@
    - 거래일 08:20 아침 결과(전 거래일, 홈페이지 기록 → 아직 반영 전이면 승인된 실적 표), 12:30 낮 한마디(요일별, 금요일은 이번 주 중간 요약), 20:30 저녁 체험 안내 · 토 10:00 주간 리포트(+ 오픈채팅 성과는 Sean님께만) · 매월 1일 10:00 월간 리포트
    - 아침 결과는 실적 승인 전이면 11:00까지 15분마다 다시 확인. 시각은 `KAKAO_TIMES`, 기록 위치는 `RECORDS_PATH`(기본 /var/www/foket/public/records.json)
    - 글의 봇 링크는 `?start=kakao` → 오픈채팅에서 온 분을 따로 셈 (users.src)
+   - 낮 한마디·저녁 안내·주간·월간은 공개 채널 @foketcenter 에도 자동 게시 (`KAKAO_CHANNEL_SLOTS`, 링크 start=channel). 아침 결과는 Channel results 가 이미 올림
+   - 스레드·페이스북 페이지 글 게시는 project-files `marketing/sns/text_post.py` (예약 작업 12:31·20:31)가 이 파일의 글을 가져다 씀
    - 처음 배포 때 한 번 첫 인사말·방 이름·소개·공지·환영 메시지 문구를 보냄
    - 명령: /kakao (도움말), /kakao setup, /kakao morning|noon|evening|weekly|monthly (지금 받기), /kakao 52 (방 인원 기록), /kakao stats, /kakao off|on
    - 미리 보기: `python3 bot/kakao.py 2026-12-05`
