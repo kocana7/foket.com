@@ -273,6 +273,8 @@ T = {
  "forwarded": ("담당자에게 전달했습니다. 답변이 오면 이 대화창으로 보내 드립니다.",
                "Your message has been forwarded to our staff. The reply will come here."),
  "signal_head": ("[포켓 신호]", "[Foket signal]"),
+ "signal_head_daily": ("[포켓 신호 · 데일리]", "[Foket signal · Daily]"),
+ "signal_head_select": ("[포켓 신호 · 셀렉트]", "[Foket signal · Select]"),
  "btn_edu": ("ROF 교육 신청", "ROF course"),
  "edu_info": ("[포켓 ROF 이론 교육]\n수강료: {krw}원 (해외 수강생 ${usd})\n"
               "수강생은 원하시는 날부터 {n}거래일 동안 데일리 또는 셀렉트 시그널을 받습니다.\n\n"
@@ -908,10 +910,15 @@ async def feed_watch_job(ctx: ContextTypes.DEFAULT_TYPE):
 
 async def broadcast_signal(app, code, text):
     sent = failed = 0
+    by_svc = {"daily": 0, "select": 0}
+    one = (code or "").upper() not in ("", "ALL")
     for u in active_members(code):
+        svc = "select" if u["service"] == "select" else "daily"
+        head = t(u["lang"], f"signal_head_{svc}") if one else t(u["lang"], "signal_head")   # 종목 신호는 데일리/셀렉트 표시
         try:
-            await app.bot.send_message(u["tg_id"], f"{t(u['lang'], 'signal_head')}\n{text}", protect_content=True)
+            await app.bot.send_message(u["tg_id"], f"{head}\n{text}", protect_content=True)
             sent += 1
+            by_svc[svc] += 1
         except Exception as e:
             failed += 1
             log.warning("signal to %s failed: %s", u["tg_id"], e)
@@ -924,7 +931,7 @@ async def broadcast_signal(app, code, text):
                   (dt.datetime.now(KST).isoformat(timespec="seconds"), code or "ALL", text, sent))
     if ADMIN_ID:   # Sean님께도 사본: 신호가 실제로 나갔는지 바로 확인
         try:
-            await send_admins(app.bot, f"[신호 발송 · {code or 'ALL'} · {sent}명]\n{text}")
+            await send_admins(app.bot, f"[신호 발송 · {code or 'ALL'} · {sent}명 (데일리 {by_svc['daily']}명 · 셀렉트 {by_svc['select']}명)]\n{text}")
         except Exception as e:
             log.warning("signal copy to admin failed: %s", e)
     return sent
