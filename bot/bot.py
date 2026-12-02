@@ -1595,6 +1595,27 @@ async def cmd_testsignal(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                protect_content=True)
 
 
+async def cmd_memberview(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """운영자: 회원이 '현재 포지션 보기'를 누를 때 보이는 화면을 데일리·셀렉트 회원 각각으로 미리보기.
+    /memberview  또는  /memberview GC (셀렉트 종목 지정)"""
+    if update.effective_user is None or not is_admin_id(update.effective_user.id):
+        return
+    today = today_kst()
+    base = {"tg_id": 0, "status": "paid", "paid_start": (today - dt.timedelta(days=1)).isoformat(),
+            "paid_end": (today + dt.timedelta(days=10)).isoformat(), "trial_start": None, "trial_end": None}
+    sel = (ctx.args[0].upper() if ctx.args else "")
+    if not sel:
+        with db() as c:
+            r = c.execute("SELECT symbols FROM users WHERE service='select' AND symbols != '' AND status IN ('trial','paid') LIMIT 1").fetchone()
+            r2 = c.execute("SELECT code FROM positions WHERE daily=0 ORDER BY rowid LIMIT 1").fetchone()
+        sel = split_codes(r["symbols"])[0] if r else (r2["code"] if r2 else "GC")
+    daily = position_text(dict(base, service="daily", symbols=""), "ko")
+    select = position_text(dict(base, service="select", symbols=sel), "ko")
+    await update.message.reply_text("[미리보기 · 데일리 회원 화면]\n\n" + daily)
+    await update.message.reply_text(f"[미리보기 · 셀렉트 회원 화면 ({sel})]\n\n" + select
+                                    + "\n\n(다른 종목으로 보기: /memberview 종목코드)")
+
+
 async def cmd_position(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     u = get_user(update.effective_user.id)
     if u:
@@ -2093,6 +2114,7 @@ async def main():
     app.add_handler(CommandHandler("signal", cmd_signal))
     app.add_handler(CommandHandler("position", cmd_position))
     app.add_handler(CommandHandler("rec", cmd_rec))
+    app.add_handler(CommandHandler("memberview", cmd_memberview))
     app.add_handler(CommandHandler("kakao", cmd_kakao))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.CONTACT, on_contact))
