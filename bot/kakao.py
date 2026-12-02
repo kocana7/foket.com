@@ -232,6 +232,21 @@ def monthly_text(d, records):
     return "\n".join(out + footer())
 
 
+# ---------------------------------------------------------------- 다른 곳에 올릴 때 (텔레그램 채널 · SNS)
+def adapt(text, where):
+    """오픈채팅용 글을 텔레그램 채널(where='channel')·SNS(where='sns')용으로 바꿈.
+    '이 방' 표현을 고치고, 봇 링크의 유입 표시(start=)를 바꾸고, 채널 안내 글은 오픈채팅 안내로 바꿈."""
+    if not text:
+        return text
+    t = text.replace("?start=kakao", f"?start={where}")
+    t = t.replace("궁금한 점은 이 방에 편하게 남겨 주세요.", "궁금한 점은 포켓 봇에 편하게 물어보세요 👉 " + BOT_LINK.replace("kakao", where))
+    t = t.replace("결과는 내일 아침 이 방에 손실까지 그대로 올라옵니다.", "결과는 내일 아침 손실까지 그대로 공개합니다.")
+    if CHANNEL_LINK in t and where == "channel":
+        t = t.replace("🌙 매일 결과를 텔레그램으로도 받아 보세요.\n\n포켓 텔레그램 채널에 매일 아침 전날 결과가 올라옵니다.\n👉 " + CHANNEL_LINK,
+                      "🌙 카카오 오픈채팅방에서도 매일 결과를 나눕니다.\n\n편하게 들어와 질문도 남겨 주세요.\n👉 " + OPENCHAT_LINK)
+    return t
+
+
 # ---------------------------------------------------------------- 방 세팅 (처음 1회)
 GREETING = """안녕하세요, 포켓닷컴 Sean입니다 😊
 

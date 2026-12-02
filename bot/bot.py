@@ -1844,6 +1844,7 @@ import kakao  # noqa: E402
 
 KAKAO_TIMES = dict(x.split("=", 1) for x in os.environ.get(
     "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=20:30,weekly=10:00,monthly=10:00").split(",") if "=" in x)
+KAKAO_CHANNEL_SLOTS = [x for x in os.environ.get("KAKAO_CHANNEL_SLOTS", "noon,evening,weekly,monthly").split(",") if x]
 KAKAO_REMIND_MIN = int(os.environ.get("KAKAO_REMIND_MIN", "30"))
 KAKAO_RETRY_UNTIL = os.environ.get("KAKAO_RETRY_UNTIL", "11:00")    # 아침 결과: 실적 승인 전이면 이 시각까지 15분마다 다시 확인
 RECORDS_PATH = os.environ.get("RECORDS_PATH", "/var/www/foket/public/records.json")
@@ -1972,6 +1973,14 @@ async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
                 kset(f"kakao:{kid}", "skipped")
                 await send_admins(ctx.bot, "오픈채팅 아침 결과: 실적 승인이 없어 오늘은 건너뜁니다. 승인 뒤 /kakao morning 으로 받으실 수 있습니다.")
         return
+    if slot in KAKAO_CHANNEL_SLOTS and RESULT_CHANNEL and not kget(f"kakaoch:{kid}"):
+        # 같은 글을 공개 텔레그램 채널에도 자동 게시 (아침 결과는 Channel results 가 이미 올리므로 제외)
+        try:
+            await ctx.bot.send_message(RESULT_CHANNEL, kakao.adapt(text, "channel"), disable_web_page_preview=True)
+            kset(f"kakaoch:{kid}", "1")
+        except Exception as e:
+            log.warning("kakao channel post: %s", e)
+            await send_admins(ctx.bot, f"텔레그램 채널 자동 게시 실패({KAKAO_LABEL.get(slot, slot)}): {e}")
     if await kakao_send(ctx.bot, slot, text, kid):
         ctx.job_queue.run_once(kakao_remind, KAKAO_REMIND_MIN * 60, data=kid, name=f"kakao:remind:{kid}")
         if slot == "weekly":
