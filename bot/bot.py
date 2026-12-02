@@ -158,6 +158,8 @@ def migrate_db():
             c.execute("ALTER TABLE users ADD COLUMN plan TEXT DEFAULT ''")      # '' = 신호 이용권, 'edu' = ROF 교육회원
         if "edu_start_req" not in cols:
             c.execute("ALTER TABLE users ADD COLUMN edu_start_req TEXT DEFAULT ''")
+        if "src" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN src TEXT DEFAULT ''")       # 처음 들어온 경로 (/start 뒤 값, 예: kakao)
         pcols = [r[1] for r in c.execute("PRAGMA table_info(positions)")]
         if "src" not in pcols:
             c.execute("ALTER TABLE positions ADD COLUMN src TEXT DEFAULT ''")   # 보낸 엑셀 파일 이름
@@ -360,7 +362,11 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     u = update.effective_user
     if update.effective_chat.type != "private":
         return
+    first = get_user(u.id) is None
     upsert_user(u.id, username=u.username or "")
+    src = re.sub(r"[^a-z0-9_]", "", (ctx.args[0] if ctx.args else "").lower())[:20]
+    if src and (first or not (get_user(u.id)["src"] or "")):     # 처음 들어온 경로만 기록 (예: start=kakao → 오픈채팅)
+        upsert_user(u.id, src=src)
     rows = [[B(v, callback_data=f"setlang:{k}") for k, v in list(LANGS.items())[i:i + 4]] for i in (0, 4)]
     await update.message.reply_text("언어를 선택해 주세요. / Please choose your language.", reply_markup=KM(rows))
 
@@ -734,6 +740,8 @@ async def admin_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     if act in ("notice_go", "notice_no"):
         return await notice_button(q, ctx, act, uid)
+    if act == "kakao_ok":
+        return await kakao_button(q, ctx, uid)
     if act in ("rec_ok", "rec_no"):
         return await rec_button(q, ctx, act, uid)
     uid = int(uid)
@@ -1828,6 +1836,227 @@ def mark_done(day, note=""):
                 print("notify failed", uid, e)
 
 
+# ---------------------------------------------------------------- 오픈채팅 알림 (마케팅팀 덜룩이, 12/2)
+# 봇은 카카오톡에 올릴 수 없으므로, 정해진 시각에 오픈채팅방에 올릴 글을 관리자 계정들로 보냄.
+# Sean님이 본문을 길게 눌러 복사 → 오픈채팅방에 붙여 넣고 [올렸어요 ✅]. 30분 안에 안 누르면 한 번 더 알림.
+# 글 내용은 kakao.py (홈페이지 실적 기록 records.json 으로 만듦). 명령: /kakao
+import kakao  # noqa: E402
+
+KAKAO_TIMES = dict(x.split("=", 1) for x in os.environ.get(
+    "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=20:30,weekly=10:00,monthly=10:00").split(",") if "=" in x)
+KAKAO_REMIND_MIN = int(os.environ.get("KAKAO_REMIND_MIN", "30"))
+KAKAO_RETRY_UNTIL = os.environ.get("KAKAO_RETRY_UNTIL", "11:00")    # 아침 결과: 실적 승인 전이면 이 시각까지 15분마다 다시 확인
+RECORDS_PATH = os.environ.get("RECORDS_PATH", "/var/www/foket/public/records.json")
+KAKAO_LABEL = {"morning": "☀️ 아침 결과", "noon": "💡 낮 한마디", "evening": "🌙 저녁 안내",
+               "weekly": "📊 주간 리포트", "monthly": "📅 월간 리포트", "setup": "📌 방 세팅"}
+
+
+def kset(k, v):
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (k, v))
+
+
+def kget(k, default=""):
+    with db() as c:
+        r = c.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone()
+    return r["v"] if r else default
+
+
+def kakao_records():
+    for p in (RECORDS_PATH, os.path.join(HERE, "..", "public", "records.json")):
+        try:
+            return kakao.load_records(p)
+        except Exception as e:
+            log.info("kakao records %s: %s", p, e)
+    return {}
+
+
+def prev_trading(d):
+    d -= dt.timedelta(days=1)
+    while not is_trading(d):
+        d -= dt.timedelta(days=1)
+    return d
+
+
+def kakao_day_rows(day, recs):
+    """그 거래일 결과: 홈페이지 기록에 있으면 그것, 아직 반영 전이면 승인된 실적 표(recsnap) 값."""
+    if recs.get(day):
+        return recs[day]
+    if rec_state(day) in ("ok", "done"):
+        snap = kget(f"recsnap:{day}")
+        src = json.loads(snap) if snap else rec_rows(day)
+        return [{"date": day, "sym": "K200" if is_k200(r["code"]) else r["code"], "name": r["name"], "pnl": r["pnl"],
+                 "cur": r["cur"], "kind": "live" if r.get("daily") and not is_k200(r["code"]) else "system"} for r in src]
+    return None
+
+
+def kakao_build(slot, today, force=False):
+    """(글, 사유). 글이 None 이면 사유: 'skip' (보낼 날 아님) / 'pending' (실적 승인 전) / 'empty'."""
+    recs = kakao_records()
+    trading = is_trading(today)
+    if slot == "morning":
+        if not (trading or force):
+            return None, "skip"
+        day = prev_trading(today).isoformat()
+        rows = kakao_day_rows(day, recs)
+        return (kakao.morning_text(day, rows), day) if rows else (None, "pending")
+    if slot == "noon":
+        if not (trading or force):
+            return None, "skip"
+        d = today if today.weekday() < 5 else today - dt.timedelta(days=today.weekday() - 4)
+        return kakao.noon_text(d, recs), "empty"
+    if slot == "evening":
+        return (kakao.evening_text(today), "") if (trading or force) else (None, "skip")
+    if slot == "weekly":
+        if today.weekday() != 5 and not force:
+            return None, "skip"
+        sat = today - dt.timedelta(days=(today.weekday() - 5) % 7)
+        return kakao.weekly_text(sat, recs), "empty"
+    if slot == "monthly":
+        if today.day != 1 and not force:
+            return None, "skip"
+        return kakao.monthly_text(today, recs), "empty"
+    return None, "skip"
+
+
+def kakao_group(sent):
+    """여러 관리자 계정에 보낸 같은 글: 한쪽에서 버튼을 누르면 다른 쪽도 처리됨 (claim_button)"""
+    if len(sent) < 2:
+        return
+    g = f"{sent[0][0]}:{sent[0][1]}"
+    kset(f"grp:{g}", json.dumps(sent))
+    for chat_id, mid in sent:
+        kset(f"grpof:{chat_id}:{mid}", g)
+
+
+async def kakao_send(bot, slot, text, kid, button=True, title=None):
+    """머리 알림 + 복사할 본문(따로 한 메시지)을 관리자 계정 모두에게."""
+    head = (f"🔔 {title or KAKAO_LABEL.get(slot, slot)} · 오픈채팅에 올릴 글\n"
+            "바로 아래 글을 길게 눌러 복사 → 오픈채팅방에 붙여 넣기" + (" → [올렸어요 ✅]" if button else ""))
+    markup = KM([[B("올렸어요 ✅", callback_data=f"adm:kakao_ok:{kid}")]]) if button else None
+    sent = []
+    for uid in admin_ids():
+        try:
+            await bot.send_message(uid, head)
+            m = await bot.send_message(uid, text, reply_markup=markup, disable_web_page_preview=True)
+            sent.append([m.chat_id, m.message_id])
+        except Exception as e:
+            log.warning("kakao send %s: %s", uid, e)
+    if button and sent:
+        kset(f"kakaomsg:{kid}", json.dumps(sent))
+        kset(f"kakao:{kid}", "sent")
+        kakao_group(sent)
+    return sent
+
+
+async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
+    slot = ctx.job.data
+    if kget("kakao_pause") == "1":
+        return
+    today = today_kst()
+    kid = f"{today:%Y%m%d}{slot}"
+    if kget(f"kakao:{kid}"):
+        return
+    text, why = kakao_build(slot, today)
+    if text is None:
+        if why == "pending":
+            now = dt.datetime.now(KST)
+            h, m = (int(x) for x in KAKAO_RETRY_UNTIL.split(":"))
+            if now.time() < dt.time(h, m):
+                if not kget(f"kakaowait:{kid}"):
+                    kset(f"kakaowait:{kid}", "1")
+                    await send_admins(ctx.bot, "🔔 오픈채팅 아침 결과: 전 거래일 실적이 아직 승인 전입니다. "
+                                               "06:50 실적 표에서 [승인 · 올리기]를 누르시면 15분 안에 올릴 글을 보내 드립니다.")
+                ctx.job_queue.run_once(kakao_job, 15 * 60, data=slot, name=f"kakao:{slot}:retry")
+            else:
+                kset(f"kakao:{kid}", "skipped")
+                await send_admins(ctx.bot, "오픈채팅 아침 결과: 실적 승인이 없어 오늘은 건너뜁니다. 승인 뒤 /kakao morning 으로 받으실 수 있습니다.")
+        return
+    if await kakao_send(ctx.bot, slot, text, kid):
+        ctx.job_queue.run_once(kakao_remind, KAKAO_REMIND_MIN * 60, data=kid, name=f"kakao:remind:{kid}")
+        if slot == "weekly":
+            await send_admins(ctx.bot, kakao_stats())
+
+
+async def kakao_remind(ctx: ContextTypes.DEFAULT_TYPE):
+    kid = ctx.job.data
+    if kget(f"kakao:{kid}") != "sent":
+        return
+    for chat_id, mid in json.loads(kget(f"kakaomsg:{kid}", "[]")):
+        try:
+            await ctx.bot.send_message(chat_id, "⏰ 아직 안 올리셨다면 위 글을 오픈채팅방에 올려 주세요. 올리셨으면 [올렸어요 ✅]를 눌러 주세요.",
+                                       reply_to_message_id=mid)
+        except Exception as e:
+            log.info("kakao remind %s: %s", chat_id, e)
+
+
+async def kakao_button(q, ctx, kid):
+    kset(f"kakao:{kid}", "posted")
+    who_ = "@" + q.from_user.username if q.from_user.username else "관리자"
+    await q.edit_message_text(q.message.text + f"\n\n✅ 올림 ({who_}, {dt.datetime.now(KST):%H:%M})", disable_web_page_preview=True)
+
+
+def kakao_stats():
+    with db() as c:
+        r = c.execute("SELECT COUNT(*) n, SUM(trial_used) t, SUM(status='paid') p, SUM(status='trial') tn "
+                      "FROM users WHERE src='kakao'").fetchone()
+        m = c.execute("SELECT k, v FROM settings WHERE k LIKE 'kakao_members:%' ORDER BY k DESC LIMIT 4").fetchall()
+    lines = ["📈 오픈채팅 성과 (이 글은 올리지 마세요)",
+             f"오픈채팅 링크로 봇에 온 분 {r['n'] or 0}명 · 무료 체험 신청 {r['t'] or 0}명 (지금 체험 중 {r['tn'] or 0}) · 유료 {r['p'] or 0}명"]
+    if m:
+        lines.append("방 인원: " + " → ".join(f"{x['k'][14:]} {x['v']}명" for x in reversed(m)))
+    lines.append("방 인원 기록: /kakao 인원수 (예: /kakao 52)")
+    return "\n".join(lines)
+
+
+async def kakao_first_setup(ctx: ContextTypes.DEFAULT_TYPE):
+    if kget("kakao_setup_sent") or not admin_ids():
+        return
+    kset("kakao_setup_sent", today_kst().isoformat())
+    await send_admins(ctx.bot, "📌 오픈채팅방 알림을 시작합니다. 첫 인사말과 방 세팅 문구를 보내 드립니다.\n"
+                               "앞으로 거래일 08:20 · 12:30 · 20:30, 토요일 10:00, 매월 1일 10:00에 올릴 글이 옵니다. 명령: /kakao")
+    for title, text in kakao.setup_texts():
+        await kakao_send(ctx.bot, "setup", text, "", button=False, title=f"방 세팅 · {title}")
+
+
+KAKAO_HELP = ("오픈채팅 알림 명령\n"
+              "/kakao setup — 첫 인사말·방 소개·공지·환영 메시지 문구\n"
+              "/kakao morning | noon | evening | weekly | monthly — 그 글을 지금 받기\n"
+              "/kakao 52 — 오늘 방 인원 기록\n"
+              "/kakao stats — 오픈채팅 성과\n"
+              "/kakao off | on — 정기 알림 멈추기·다시 켜기")
+
+
+async def cmd_kakao(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user is None or not is_admin_id(update.effective_user.id):
+        return
+    a = (ctx.args[0].lower() if ctx.args else "")
+    today = today_kst()
+    if not a:
+        times = " · ".join(f"{KAKAO_LABEL[k]} {v}" for k, v in KAKAO_TIMES.items() if k in KAKAO_LABEL)
+        state = "멈춤" if kget("kakao_pause") == "1" else "켜짐"
+        return await update.message.reply_text(f"{KAKAO_HELP}\n\n정기 알림: {state}\n{times}\n(주간은 토요일, 월간은 매월 1일, 나머지는 거래일)")
+    if a == "setup":
+        for title, text in kakao.setup_texts():
+            await kakao_send(ctx.bot, "setup", text, "", button=False, title=f"방 세팅 · {title}")
+        return
+    if a in ("off", "on"):
+        kset("kakao_pause", "1" if a == "off" else "0")
+        return await update.message.reply_text("오픈채팅 정기 알림을 멈췄습니다. /kakao on 으로 다시 켭니다." if a == "off" else "오픈채팅 정기 알림을 다시 켰습니다.")
+    if a == "stats":
+        return await update.message.reply_text(kakao_stats())
+    if a.isdigit():
+        kset(f"kakao_members:{today}", a)
+        return await update.message.reply_text(kakao_stats())
+    if a in ("morning", "noon", "evening", "weekly", "monthly"):
+        text, why = kakao_build(a, today, force=True)
+        if text is None:
+            return await update.message.reply_text("전 거래일 실적이 아직 승인 전입니다." if why == "pending" else "보낼 기록이 없습니다.")
+        kid = f"{today:%Y%m%d}{a}x{dt.datetime.now(KST):%H%M}"
+        return await kakao_send(ctx.bot, a, text, kid)
+    await update.message.reply_text(KAKAO_HELP)
+
+
 # ---------------------------------------------------------------- 실행
 async def main():
     if not TOKEN:
@@ -1848,6 +2077,7 @@ async def main():
     app.add_handler(CommandHandler("signal", cmd_signal))
     app.add_handler(CommandHandler("position", cmd_position))
     app.add_handler(CommandHandler("rec", cmd_rec))
+    app.add_handler(CommandHandler("kakao", cmd_kakao))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.CONTACT, on_contact))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
@@ -1855,6 +2085,10 @@ async def main():
     rh, rm = (int(x) for x in REC_TIME.split(":"))
     app.job_queue.run_daily(rec_job, time=dt.time(rh, rm, tzinfo=KST))
     app.job_queue.run_repeating(feed_watch_job, interval=60, first=120)
+    for slot, hm in KAKAO_TIMES.items():           # 오픈채팅에 올릴 글을 Sean님께 (08:20 · 12:30 · 20:30 · 토 주간 · 1일 월간)
+        h, m = (int(x) for x in hm.split(":"))
+        app.job_queue.run_daily(kakao_job, time=dt.time(h, m, tzinfo=KST), data=slot, name=f"kakao:{slot}")
+    app.job_queue.run_once(kakao_first_setup, 60)   # 처음 배포 때 한 번: 첫 인사말·방 세팅 문구
 
     web_app = web.Application()
     web_app["tg"] = app

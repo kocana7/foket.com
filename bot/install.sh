@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 DIR=/opt/foket-bot
 PORT=8091
 mkdir -p $DIR
-cp bot.py requirements.txt holidays.txt $DIR/
+cp bot.py kakao.py requirements.txt holidays.txt $DIR/
 if [ ! -x $DIR/venv/bin/python ]; then
   apt-get update -y -q && apt-get install -y -q python3-venv python3-pip
   python3 -m venv $DIR/venv

@@ -22,6 +22,14 @@
 11. 매일 07:00(KST) 기간 처리 + Sean님께 회원 현황 요약. Sean님 명령: /stats, /signal 내용, /signals(최근 발송 신호), /testsignal(Sean님께만 가상 신호), /position, /excel, /newkey, /notice 공지(미리보기 후 보내기 → 봇 이용자 전원 + /setnotice 로 등록한 단체방)
 12. 공개 채널 결과 자동 게시: 실적 기록(public/records.json)이 main에 반영되면 워크플로 **Channel results** 가 그날 결과 글(`scripts/channel_post.py`)을 만들어 봇 `POST /channel` 로 넘기고, 봇이 공개 채널 @foketcenter(RESULT_CHANNEL)에 올립니다. 같은 날짜는 한 번만. 봇이 채널 관리자('메시지 게시' 권한)여야 하며, Sean님이 봇에 `/channeltest` 를 보내면 확인됩니다. 수동 실행은 Actions → Channel results → Run workflow (preview = Sean님께만 미리보기)
 
+13. **오픈채팅 알림** (`kakao.py`): 봇은 카카오톡에 올릴 수 없으므로, 오픈채팅방에 올릴 글을 정해진 시각에 관리자 계정(기존 관리자 + @kocana7)으로 보냅니다. 머리 알림 다음에 본문만 따로 오니 본문을 길게 눌러 복사 → 오픈채팅방에 붙여 넣고 [올렸어요 ✅]. 30분 안에 안 누르면 한 번 더 알림.
+   - 거래일 08:20 아침 결과(전 거래일, 홈페이지 기록 → 아직 반영 전이면 승인된 실적 표), 12:30 낮 한마디(요일별, 금요일은 이번 주 중간 요약), 20:30 저녁 체험 안내 · 토 10:00 주간 리포트(+ 오픈채팅 성과는 Sean님께만) · 매월 1일 10:00 월간 리포트
+   - 아침 결과는 실적 승인 전이면 11:00까지 15분마다 다시 확인. 시각은 `KAKAO_TIMES`, 기록 위치는 `RECORDS_PATH`(기본 /var/www/foket/public/records.json)
+   - 글의 봇 링크는 `?start=kakao` → 오픈채팅에서 온 분을 따로 셈 (users.src)
+   - 처음 배포 때 한 번 첫 인사말·방 이름·소개·공지·환영 메시지 문구를 보냄
+   - 명령: /kakao (도움말), /kakao setup, /kakao morning|noon|evening|weekly|monthly (지금 받기), /kakao 52 (방 인원 기록), /kakao stats, /kakao off|on
+   - 미리 보기: `python3 bot/kakao.py 2026-12-05`
+
 ## 설치 (홈페이지 배포가 자동으로 설치)
 - GitHub 저장소 Settings → Secrets and variables → Actions 에 아래 값을 넣으면, main 배포 때마다 봇이 설치·갱신됩니다. AWS 로그인 필요 없음.
   - `BOT_TOKEN` (BotFather 토큰, 필수), `BOT_ADMIN_CHAT_ID` (Sean님 텔레그램 Id 숫자, 필수)
