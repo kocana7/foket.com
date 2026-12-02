@@ -541,7 +541,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     msg = update.message
     uid = update.effective_user.id
     # 운영자가 전달된 문의에 '답장'하면 회원에게 보냄
-    if uid == ADMIN_ID and msg.reply_to_message:
+    if is_admin_id(uid) and msg.reply_to_message:
         with db() as c:
             r = c.execute("SELECT tg_id FROM relay WHERE admin_msg_id=?",
                           (msg.reply_to_message.message_id,)).fetchone()
@@ -639,30 +639,99 @@ async def answer_question(update, ctx, u, lang):
         except Exception as e:
             log.warning("AI failed: %s", e)
     if not reply or "ESCALATE" in reply:
-        m = await admin_send(ctx, f"[문의 전달] {who(u)}\n{text}\n\n(이 메시지에 '답장'하면 회원에게 전달됩니다)")
-        if m:
-            with db() as c:
-                c.execute("INSERT OR REPLACE INTO relay VALUES(?,?)", (m.message_id, u["tg_id"]))
+        await admin_send(ctx, f"[문의 전달] {who(u)}\n{text}\n\n(이 메시지에 '답장'하면 회원에게 전달됩니다)", relay_uid=u["tg_id"])
         return await update.message.reply_text(t(lang, "forwarded"), reply_markup=menu(lang))
     await update.message.reply_text(reply, reply_markup=menu(lang))
 
 
 # ---------------------------------------------------------------- 운영자 버튼
-async def admin_send(ctx, text, markup=None):
-    if not ADMIN_ID:
-        log.warning("ADMIN_CHAT_ID 없음: %s", text)
+# 관리자(ADMIN_CHAT_ID) 말고도 모든 보고를 받고 버튼을 누를 수 있는 텔레그램 계정 (@아이디, 쉼표 구분).
+# 그 계정이 봇에 /start 를 한 번 보내 두어야 봇이 번호를 압니다.
+ADMIN_USERNAMES = [x.strip().lstrip("@").lower() for x in os.environ.get("ADMIN_USERNAMES", "kocana7").split(",") if x.strip()]
+
+
+def admin_ids():
+    """보고를 받는 텔레그램 번호: 관리자 + ADMIN_USERNAMES 계정"""
+    ids = [ADMIN_ID] if ADMIN_ID else []
+    if ADMIN_USERNAMES:
+        try:
+            with db() as c:
+                for r in c.execute("SELECT tg_id, username FROM users WHERE username IS NOT NULL AND username != ''"):
+                    if r["username"].lower() in ADMIN_USERNAMES and r["tg_id"] not in ids:
+                        ids.append(r["tg_id"])
+        except Exception as e:
+            log.warning("admin_ids: %s", e)
+    return ids
+
+
+def is_admin_id(uid):
+    return bool(uid) and uid in admin_ids()
+
+
+async def send_admins(bot, text, relay_uid=None, **kw):
+    """모든 관리자 계정에 같은 보고를 보냄. 버튼이 있으면 한 묶음으로 기록(한쪽에서 누르면 다른 쪽은 '처리됨').
+    돌려주는 값: 첫 번째로 보낸 메시지(없으면 None)."""
+    sent = []
+    for uid in admin_ids():
+        try:
+            m = await bot.send_message(uid, text, **kw)
+            sent.append(m)
+        except Exception as e:
+            log.warning("admin send failed %s: %s", uid, e)
+    if not sent:
+        if not ADMIN_ID:
+            log.warning("ADMIN_CHAT_ID 없음: %s", text)
         return None
-    try:
-        return await ctx.bot.send_message(ADMIN_ID, text, reply_markup=markup)
-    except Exception as e:
-        log.warning("admin send failed: %s", e)
+    with db() as c:
+        if relay_uid:
+            for m in sent:
+                c.execute("INSERT OR REPLACE INTO relay VALUES(?,?)", (m.message_id, relay_uid))
+        if kw.get("reply_markup") is not None and len(sent) > 1:
+            g = f"{sent[0].chat_id}:{sent[0].message_id}"
+            c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
+                      (f"grp:{g}", json.dumps([[m.chat_id, m.message_id] for m in sent])))
+            for m in sent:
+                c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"grpof:{m.chat_id}:{m.message_id}", g))
+    return sent[0]
+
+
+async def admin_send(ctx, text, markup=None, relay_uid=None):
+    return await send_admins(ctx.bot, text, relay_uid=relay_uid, reply_markup=markup)
+
+
+async def claim_button(q, ctx):
+    """같은 보고를 여러 계정이 받았을 때 한 번만 처리. 이미 처리됐으면 False."""
+    with db() as c:
+        r = c.execute("SELECT v FROM settings WHERE k=?", (f"grpof:{q.message.chat_id}:{q.message.message_id}",)).fetchone()
+        if not r:
+            return True
+        g = r["v"]
+        done = c.execute("SELECT v FROM settings WHERE k=?", (f"grpdone:{g}",)).fetchone()
+        if done:
+            await q.edit_message_text(q.message.text + f"\n\n(이미 처리됨: {done['v']})")
+            return False
+        who_ = "@" + q.from_user.username if q.from_user.username else "관리자"
+        c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"grpdone:{g}", who_))
+        msgs = json.loads((c.execute("SELECT v FROM settings WHERE k=?", (f"grp:{g}",)).fetchone() or {"v": "[]"})["v"])
+    for chat_id, mid in msgs:
+        if chat_id == q.message.chat_id and mid == q.message.message_id:
+            continue
+        try:
+            await ctx.bot.edit_message_text(q.message.text + f"\n\n(다른 계정에서 처리: {who_})", chat_id=chat_id, message_id=mid)
+        except Exception as e:
+            log.info("group edit %s/%s: %s", chat_id, mid, e)
+    return True
 
 
 async def admin_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    if q.from_user.id != ADMIN_ID:
-        return
     _, act, uid = q.data.split(":")
+    if act in ("rec_ok", "rec_no") and is_rec_approver(q.from_user.id):
+        return await rec_button(q, ctx, act, uid)
+    if not is_admin_id(q.from_user.id):
+        return
+    if act not in ("notice_go", "notice_no") and not await claim_button(q, ctx):
+        return
     if act in ("notice_go", "notice_no"):
         return await notice_button(q, ctx, act, uid)
     if act in ("rec_ok", "rec_no"):
@@ -782,11 +851,7 @@ async def alert_admin(app, key, text, once_per_day=True):
         return
     ALERTED[key] = now
     log.warning("alert: %s", text)
-    if ADMIN_ID:
-        try:
-            await app.bot.send_message(ADMIN_ID, "[점검 알림] " + text)
-        except Exception as e:
-            log.warning("alert to admin failed: %s", e)
+    await send_admins(app.bot, "[점검 알림] " + text)
 
 
 def signal_problems(code, text):
@@ -851,7 +916,7 @@ async def broadcast_signal(app, code, text):
                   (dt.datetime.now(KST).isoformat(timespec="seconds"), code or "ALL", text, sent))
     if ADMIN_ID:   # Sean님께도 사본: 신호가 실제로 나갔는지 바로 확인
         try:
-            await app.bot.send_message(ADMIN_ID, f"[신호 발송 · {code or 'ALL'} · {sent}명]\n{text}")
+            await send_admins(app.bot, f"[신호 발송 · {code or 'ALL'} · {sent}명]\n{text}")
         except Exception as e:
             log.warning("signal copy to admin failed: %s", e)
     return sent
@@ -859,7 +924,7 @@ async def broadcast_signal(app, code, text):
 
 def position_text(u, lang):
     """회원이 받는 종목의 현재 정보(엑셀 표의 해당 줄)만 보여 줌. 운영자는 전체."""
-    is_admin = u["tg_id"] == ADMIN_ID
+    is_admin = is_admin_id(u["tg_id"])
     if not is_admin and not is_active(u):
         return t(lang, "members_only")
     codes = [c for c, _ in all_codes()] if is_admin else member_codes(u)
@@ -1221,13 +1286,13 @@ def summary():
 
 
 async def cmd_stats(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id == ADMIN_ID:
+    if is_admin_id(update.effective_user.id):
         await update.message.reply_text(summary())
 
 
 async def cmd_excel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자에게만: 엑셀 VBA에 넣을 주소와 키."""
-    if update.effective_user.id == ADMIN_ID:
+    if is_admin_id(update.effective_user.id):
         await update.message.reply_text(f"엑셀 FoketBot 모듈에 넣을 값\nBOT_URL = {PUBLIC_URL}\nBOT_KEY = {SIGNAL_KEY}",
                                         protect_content=True)
 
@@ -1235,7 +1300,7 @@ async def cmd_excel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def cmd_newkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자에게만: 엑셀 키를 새로 만들어 바로 적용 (이전 키는 즉시 무효)."""
     global SIGNAL_KEY
-    if update.effective_user.id != ADMIN_ID:
+    if not is_admin_id(update.effective_user.id):
         return
     key = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(32))
     old = os.umask(0o077)
@@ -1259,7 +1324,7 @@ async def cmd_newkey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_signals(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자에게만: 최근 발송 신호 20건."""
-    if update.effective_user.id != ADMIN_ID:
+    if not is_admin_id(update.effective_user.id):
         return
     with db() as c:
         rows = c.execute("SELECT at, service, text, sent FROM signals ORDER BY id DESC LIMIT 20").fetchall()
@@ -1287,7 +1352,7 @@ def notice_targets():
 
 async def cmd_setnotice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자가 단체방(또는 채널)에서 /setnotice → 그 방을 공지 게시 대상으로 등록. /unsetnotice 로 해제."""
-    if update.effective_user is None or update.effective_user.id != ADMIN_ID:
+    if update.effective_user is None or not is_admin_id(update.effective_user.id):
         return
     chat = update.effective_chat
     if chat.type == "private":
@@ -1298,7 +1363,7 @@ async def cmd_setnotice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     cur = [x for x in cur if x != cid] + ([] if unset else [cid])
     with db() as c:
         c.execute("INSERT OR REPLACE INTO settings VALUES('notice_chats', ?)", (",".join(cur),))
-    await ctx.bot.send_message(ADMIN_ID, f"공지 게시 대상 {'해제' if unset else '등록'}: {chat.title}")
+    await send_admins(ctx.bot, f"공지 게시 대상 {'해제' if unset else '등록'}: {chat.title}")
     try:
         await update.message.delete()
     except Exception:
@@ -1307,7 +1372,7 @@ async def cmd_setnotice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_notice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자: /notice 공지 내용 → 미리보기 + [보내기][취소] → 봇을 쓴 모든 사람 + 공지 채널"""
-    if update.effective_user.id != ADMIN_ID:
+    if not is_admin_id(update.effective_user.id):
         return
     text = update.message.text.partition(" ")[2].strip()
     if not text:
@@ -1383,7 +1448,7 @@ async def send_notice(bot, nid, text, audience="all", by=""):
     with db() as c:
         c.execute("UPDATE notices SET sent=? WHERE id=?", (sent, nid))
     if ADMIN_ID:
-        await bot.send_message(ADMIN_ID, f"[공지 완료{' · ' + by if by else ''}] {sent}명{ch}\n\n{text[:300]}")
+        await send_admins(bot, f"[공지 완료{' · ' + by if by else ''}] {sent}명{ch}\n\n{text[:300]}")
     return sent
 
 
@@ -1440,8 +1505,8 @@ async def http_channel(request):
             continue
         if mode == "preview":
             if ADMIN_ID:
-                await bot.send_message(ADMIN_ID, f"[채널 글 미리보기 · {date}]")
-                await bot.send_message(ADMIN_ID, text, parse_mode="HTML", disable_web_page_preview=True)
+                await send_admins(bot, f"[채널 글 미리보기 · {date}]")
+                await send_admins(bot, text, parse_mode="HTML", disable_web_page_preview=True)
             out.append({"date": date, "result": "preview"})
             continue
         if mode == "edit":   # 이미 올린 글 고치기: {"mode":"edit","message_id":3}
@@ -1460,13 +1525,13 @@ async def http_channel(request):
         except Exception as e:
             log.warning("channel post failed: %s", e)
             if ADMIN_ID:
-                await bot.send_message(ADMIN_ID, f"[채널 결과 게시 실패 · {date}] {e}\n\n" + CHANNEL_HELP.format(ch=RESULT_CHANNEL))
+                await send_admins(bot, f"[채널 결과 게시 실패 · {date}] {e}\n\n" + CHANNEL_HELP.format(ch=RESULT_CHANNEL))
             out.append({"date": date, "result": f"fail: {e}"})
             continue
         mark_channel_posted(date)
         link = f"https://t.me/{RESULT_CHANNEL.lstrip('@')}/{m.message_id}" if RESULT_CHANNEL.startswith("@") else ""
         if ADMIN_ID:
-            await bot.send_message(ADMIN_ID, f"[채널 결과 게시 완료 · {date}] {RESULT_CHANNEL} {link}".strip())
+            await send_admins(bot, f"[채널 결과 게시 완료 · {date}] {RESULT_CHANNEL} {link}".strip())
         out.append({"date": date, "result": "posted", "link": link})
     ok = all(not str(x["result"]).startswith(("fail", "bad")) for x in out)
     return web.json_response({"ok": ok, "posts": out})
@@ -1474,7 +1539,7 @@ async def http_channel(request):
 
 async def cmd_channeltest(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자: 봇이 결과 채널에 글을 올릴 수 있는지 확인."""
-    if update.effective_user is None or update.effective_user.id != ADMIN_ID:
+    if update.effective_user is None or not is_admin_id(update.effective_user.id):
         return
     try:
         me = await ctx.bot.get_me()
@@ -1493,7 +1558,7 @@ async def cmd_channeltest(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_signal(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자가 직접 신호 보내기: /signal NQ 매수 21000 (첫 단어가 종목코드면 그 종목 회원에게만)"""
-    if update.effective_user.id != ADMIN_ID:
+    if not is_admin_id(update.effective_user.id):
         return
     text = update.message.text.partition(" ")[2].strip()
     code = text.split(" ")[0].upper() if text else ""
@@ -1507,11 +1572,11 @@ async def cmd_signal(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def cmd_testsignal(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """운영자에게만: 회원이 받는 모양 그대로 가상 신호를 Sean님께만 보냄. 회원·기록에는 남지 않음.
     /testsignal  또는  /testsignal NQ 매수 진입 21000"""
-    if update.effective_user.id != ADMIN_ID:
+    if not is_admin_id(update.effective_user.id):
         return
     text = update.message.text.partition(" ")[2].strip() or "코스피200 매수 진입 (가상 신호)"
     lang = lang_of(update.effective_user.id)
-    await ctx.bot.send_message(ADMIN_ID, f"[테스트 · 회원에게는 가지 않습니다]\n{t(lang, 'signal_head')}\n{text}",
+    await ctx.bot.send_message(update.effective_user.id, f"[테스트 · 회원에게는 가지 않습니다]\n{t(lang, 'signal_head')}\n{text}",
                                protect_content=True)
 
 
@@ -1525,6 +1590,14 @@ async def cmd_position(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 # 봇이 엑셀 표로 쌓은 그날 실적(pnl_day)을 Sean님께 보내 확인을 받고, [승인]을 누르면 GitHub 워크플로
 # Records auto 가 몇 분 안에 가져가 public/records.json 에 넣고 홈페이지·채널에 올림 (python bot.py export-approved).
 REC_TIME = os.environ.get("REC_TIME", "06:50")
+
+
+def rec_approvers():
+    return admin_ids()
+
+
+def is_rec_approver(uid):
+    return is_admin_id(uid)
 
 
 def rec_state(day):
@@ -1613,13 +1686,26 @@ def rec_kb(day):
 
 async def send_rec(bot, day):
     rows = rec_rows(day)
+    to = rec_approvers()
     if not rows:
-        await bot.send_message(ADMIN_ID, f"📊 {day} 실적: 엑셀 봇 시트에 그날 거래 기록이 없습니다. 거래가 있었다면 엑셀이 켜져 있었는지 확인해 주세요.\n"
-                                         f"직접 넣기: /rec {day} 종목코드 청산손익 장중최저")
+        for uid in to:
+            try:
+                await bot.send_message(uid, f"📊 {day} 실적: 엑셀 봇 시트에 그날 거래 기록이 없습니다. 거래가 있었다면 엑셀이 켜져 있었는지 확인해 주세요.\n"
+                                            f"직접 넣기: /rec {day} 종목코드 청산손익 장중최저")
+            except Exception as e:
+                log.warning("rec send failed %s: %s", uid, e)
         return
     if rec_state(day) not in ("ok", "done"):
         set_rec_state(day, "wait")
-    await bot.send_message(ADMIN_ID, rec_text(day, rows), reply_markup=rec_kb(day))
+    text, sent = rec_text(day, rows), []
+    for uid in to:                                   # 관리자와 개인 계정 모두에게. 어느 쪽에서든 승인하면 됨
+        try:
+            m = await bot.send_message(uid, text, reply_markup=rec_kb(day))
+            sent.append([uid, m.message_id])
+        except Exception as e:
+            log.warning("rec send failed %s: %s", uid, e)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recmsg:{day}", json.dumps(sent)))
 
 
 async def rec_job(ctx: ContextTypes.DEFAULT_TYPE):
@@ -1632,21 +1718,63 @@ async def rec_job(ctx: ContextTypes.DEFAULT_TYPE):
     await send_rec(ctx.bot, day)
 
 
+GH_DISPATCH_TOKEN = os.environ.get("GH_DISPATCH_TOKEN", "")
+GH_REPO = os.environ.get("GH_REPO", "kocana7/foket.com")
+
+
+async def kick_records_auto():
+    """승인 즉시 GitHub 'Records auto' 워크플로 실행 (토큰이 있을 때). 없으면 5분 예약 실행이 가져감."""
+    if not GH_DISPATCH_TOKEN:
+        return False
+    import aiohttp
+    try:
+        async with aiohttp.ClientSession() as s:
+            async with s.post(f"https://api.github.com/repos/{GH_REPO}/actions/workflows/records-auto.yml/dispatches",
+                              json={"ref": "main"}, timeout=aiohttp.ClientTimeout(total=15),
+                              headers={"Authorization": f"Bearer {GH_DISPATCH_TOKEN}", "Accept": "application/vnd.github+json"}) as r:
+                if r.status == 204:
+                    return True
+                log.warning("records-auto dispatch %s: %s", r.status, (await r.text())[:200])
+    except Exception as e:
+        log.warning("records-auto dispatch failed: %s", e)
+    return False
+
+
+async def rec_mark_all(bot, day, q, note):
+    """같은 표를 받은 모든 계정의 메시지에 처리 결과를 붙이고 버튼을 없앰."""
+    with db() as c:
+        r = c.execute("SELECT v FROM settings WHERE k=?", (f"recmsg:{day}",)).fetchone()
+    msgs = json.loads(r["v"]) if r else []
+    if [q.message.chat_id, q.message.message_id] not in msgs:
+        msgs.append([q.message.chat_id, q.message.message_id])
+    for chat_id, mid in msgs:
+        try:
+            await bot.edit_message_text(q.message.text + note, chat_id=chat_id, message_id=mid)
+        except Exception as e:
+            log.info("rec edit %s/%s: %s", chat_id, mid, e)
+
+
 async def rec_button(q, ctx, act, k):
     day = f"{k[:4]}-{k[4:6]}-{k[6:]}"
     st = rec_state(day)
+    who_ = "@" + q.from_user.username if q.from_user.username else "관리자"
     if st == "done":
         return await q.edit_message_text(q.message.text + "\n\n(이미 올라갔습니다)")
     if act == "rec_ok":
+        if st == "ok":
+            return await q.edit_message_text(q.message.text + "\n\n(이미 승인됨, 올리는 중)")
+        with db() as c:                              # 승인한 표 그대로 올리도록 그 순간 값을 저장
+            c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recsnap:{day}", json.dumps(rec_rows(day), ensure_ascii=False)))
         set_rec_state(day, "ok")
-        return await q.edit_message_text(q.message.text + "\n\n✅ 승인. 몇 분 안에 홈페이지·채널에 올라가고 완료 알림을 드립니다.")
+        await kick_records_auto()
+        return await rec_mark_all(ctx.bot, day, q, f"\n\n✅ 승인 ({who_}). 몇 분 안에 홈페이지·채널에 올라가고 완료 알림을 드립니다.")
     set_rec_state(day, "hold")
-    await q.edit_message_text(q.message.text + "\n\n⏸ 보류. /rec 로 값을 고치면 표를 다시 보내 드립니다. /rec 만 보내면 표를 다시 받습니다.")
+    await rec_mark_all(ctx.bot, day, q, f"\n\n⏸ 보류 ({who_}). /rec 로 값을 고치면 표를 다시 보내 드립니다. /rec 만 보내면 표를 다시 받습니다.")
 
 
 async def cmd_rec(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    """운영자: /rec → 직전 거래일 표 다시 받기, /rec NQ -7450 -8470 → 값 고치기, /rec 2026-12-01 NQ ... → 날짜 지정"""
-    if update.effective_user is None or update.effective_user.id != ADMIN_ID:
+    """운영자·승인 계정: /rec → 직전 거래일 표 다시 받기, /rec NQ -7450 -8470 → 값 고치기, /rec 2026-12-01 NQ ... → 날짜 지정"""
+    if update.effective_user is None or not is_rec_approver(update.effective_user.id):
         return
     a = list(ctx.args or [])
     day = trading_day_of(dt.datetime.now(KST))
@@ -1662,8 +1790,10 @@ async def cmd_rec(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return await update.message.reply_text("예: /rec NQ -7450 -8470  (종목코드 청산손익 장중최저, 코스피200은 원 단위)")
         with db() as c:
             c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recfix:{day}:{code}", json.dumps([pnl, low])))
-        if rec_state(day) == "done":
+        if rec_state(day) in ("ok", "done"):        # 승인 뒤 고치면 다시 승인받음
             set_rec_state(day, "wait")
+        with db() as c:
+            c.execute("DELETE FROM settings WHERE k=?", (f"recsnap:{day}",))
     await send_rec(ctx.bot, day)
 
 
@@ -1675,8 +1805,11 @@ def export_approved():
         print("NO_APPROVED")
         return
     day = days[0]
+    with db() as c:
+        snap = c.execute("SELECT v FROM settings WHERE k=?", (f"recsnap:{day}",)).fetchone()
+    src_rows = json.loads(snap["v"]) if snap else rec_rows(day)
     rows = [{"day": day, "code": r["code"], "name": r["name"], "daily": r["daily"], "pnl": r["pnl"],
-             "min_sheet": r["low"], "cur": r["cur"]} for r in rec_rows(day)]
+             "min_sheet": r["low"], "cur": r["cur"]} for r in src_rows]
     print("===DAILY_JSON===")
     print(json.dumps({"day": day, "rows": rows, "traded": [r["code"] for r in rows], "approved": True}, ensure_ascii=False))
 
@@ -1684,11 +1817,15 @@ def export_approved():
 def mark_done(day, note=""):
     """GitHub 워크플로용: 올린 날짜를 완료로 표시하고 Sean님께 알림."""
     set_rec_state(day, "done")
-    if TOKEN and ADMIN_ID:
+    if TOKEN:
         import urllib.parse, urllib.request
         text = f"✅ {day} 실적을 홈페이지에 올렸습니다. 텔레그램 채널 결과 글도 이어서 자동 게시됩니다." + (f"\n{note}" if note else "")
-        data = urllib.parse.urlencode({"chat_id": ADMIN_ID, "text": text}).encode()
-        urllib.request.urlopen(f"https://api.telegram.org/bot{TOKEN}/sendMessage", data, timeout=10)
+        for uid in rec_approvers():
+            try:
+                data = urllib.parse.urlencode({"chat_id": uid, "text": text}).encode()
+                urllib.request.urlopen(f"https://api.telegram.org/bot{TOKEN}/sendMessage", data, timeout=10)
+            except Exception as e:
+                print("notify failed", uid, e)
 
 
 # ---------------------------------------------------------------- 실행
@@ -1738,6 +1875,13 @@ if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "export-approved":      # GitHub 워크플로 Records auto
         export_approved()
+    elif len(sys.argv) > 1 and sys.argv[1] == "send-rec":            # GitHub 워크플로 Bot rec resend: 실적 표 다시 보내기
+        from telegram import Bot
+
+        async def _resend():
+            async with Bot(TOKEN) as b:
+                await send_rec(b, sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else trading_day_of(dt.datetime.now(KST)))
+        asyncio.run(_resend())
     elif len(sys.argv) > 2 and sys.argv[1] == "mark-done":
         mark_done(sys.argv[2], " ".join(sys.argv[3:]))
     else:

@@ -34,6 +34,7 @@ write_env() {  # $1=토큰 $2=관리자번호 $3=API키 $4=계좌 $5=해외결�
     echo "PORT=$PORT"
     echo "BIND=127.0.0.1"
     echo "PUBLIC_URL=https://foket.com/bot-api"
+    echo "GH_DISPATCH_TOKEN=${BOT_GH_TOKEN:-}"     # 실적 승인 즉시 GitHub 'Records auto' 실행용 (선택)
   } > $DIR/.env
   chmod 600 $DIR/.env
 }

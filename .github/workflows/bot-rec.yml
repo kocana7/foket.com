@@ -1,0 +1,25 @@
+name: Bot rec resend
+
+# 실적 확인 표를 관리자 계정들(ADMIN_CHAT_ID + @kocana7 등)에게 지금 다시 보냅니다.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 거래일 (예 2026-12-01, 비우면 06:50 기준 직전 거래일)
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          DAY: ${{ inputs.date }}
+        run: |
+          case "$DAY" in ""|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "날짜 형식 오류"; exit 1;; esac
+          mkdir -p ~/.ssh && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ubuntu@34.212.176.114 \
+            "cd /opt/foket-bot && sudo ./venv/bin/python bot.py send-rec '$DAY'"
