@@ -31,6 +31,12 @@
    - 처음 배포 때 한 번 첫 인사말·방 이름·소개·공지·환영 메시지 문구를 보냄
    - 명령: /kakao (도움말), /kakao setup, /kakao morning|noon|evening|weekly|monthly (지금 받기), /kakao 52 (방 인원 기록), /kakao stats, /kakao off|on
    - 미리 보기: `python3 bot/kakao.py 2026-12-05`
+   - 저녁 안내는 오픈채팅에 올리지 않으므로 확인 버튼·다시 알림 없이 참고용으로만 옴 (`KAKAO_NO_CONFIRM`, 기본 evening)
+14. **네이버 카페 알림** (`cafe.py`): 카페 두 곳(kocana 1,916명 · rof114 380명)에 올릴 글을 거래일·토요일 `CAFE_TIME`(기본 09:00)에 관리자 계정으로 보냅니다. 카페마다 머리 알림 → [제목] → [본문] 세 메시지. 복사해 붙여 넣고 [올렸어요 ✅], 30분 안에 안 누르면 한 번 더 알림.
+   - 거래일: 전 거래일 신호 결과(장중 최저 포함, 손실도 그대로). 화·금은 노후·퇴직 위로 글, 목은 하락장 대응 글을 끝에 붙임. 토: 주간 결산
+   - 네이버 유사 문서 판정을 피하려고 카페마다 제목·도입부를 다르게 만듦. 봇 링크 유입 표시: kocana `start=kocana`, rof114 `start=cafe`
+   - 실적 승인 전이면 11:00까지 15분마다 다시 확인. 명령: /cafe (도움말), /cafe now, /cafe stats, /cafe off|on
+   - 미리 보기: `python3 bot/cafe.py 2026-12-05`
 
 ## 설치 (홈페이지 배포가 자동으로 설치)
 - GitHub 저장소 Settings → Secrets and variables → Actions 에 아래 값을 넣으면, main 배포 때마다 봇이 설치·갱신됩니다. AWS 로그인 필요 없음.
