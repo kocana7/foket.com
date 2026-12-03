@@ -1873,6 +1873,7 @@ import kakao  # noqa: E402
 KAKAO_TIMES = dict(x.split("=", 1) for x in os.environ.get(
     "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=20:30,weekly=10:00,monthly=10:00").split(",") if "=" in x)
 KAKAO_CHANNEL_SLOTS = [x for x in os.environ.get("KAKAO_CHANNEL_SLOTS", "noon,evening,weekly,monthly").split(",") if x]
+KAKAO_NO_CONFIRM = [x for x in os.environ.get("KAKAO_NO_CONFIRM", "evening").split(",") if x]
 KAKAO_REMIND_MIN = int(os.environ.get("KAKAO_REMIND_MIN", "30"))
 KAKAO_RETRY_UNTIL = os.environ.get("KAKAO_RETRY_UNTIL", "11:00")    # 아침 결과: 실적 승인 전이면 이 시각까지 15분마다 다시 확인
 RECORDS_PATH = os.environ.get("RECORDS_PATH", "/var/www/foket/public/records.json")
@@ -2009,6 +2010,10 @@ async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
         except Exception as e:
             log.warning("kakao channel post: %s", e)
             await send_admins(ctx.bot, f"텔레그램 채널 자동 게시 실패({KAKAO_LABEL.get(slot, slot)}): {e}")
+    if slot in KAKAO_NO_CONFIRM:     # 저녁 안내는 오픈채팅에 올리지 않으므로 확인 버튼·다시 알림 없음 (Sean 12/2)
+        kset(f"kakao:{kid}", "info")
+        await kakao_send(ctx.bot, slot, text, kid, button=False)
+        return
     if await kakao_send(ctx.bot, slot, text, kid):
         ctx.job_queue.run_once(kakao_remind, KAKAO_REMIND_MIN * 60, data=kid, name=f"kakao:remind:{kid}")
         if slot == "weekly":
@@ -2094,6 +2099,134 @@ async def cmd_kakao(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(KAKAO_HELP)
 
 
+# ---------------------------------------------------------------- 네이버 카페 알림 (마케팅팀 덜룩이, 12/3)
+# 봇은 네이버 카페에 올릴 수 없으므로, 카페 두 곳(kocana · rof114)에 올릴 글을 관리자 계정으로 보냄.
+# 카페마다 [제목] [본문] 두 메시지 → 각각 길게 눌러 복사 → 카페 글쓰기에 붙여 넣고 [올렸어요 ✅].
+# 거래일: 전 거래일 결과 (+화·금 위로 글, 목 하락장 글), 토: 주간 결산. 글 내용은 cafe.py. 명령: /cafe
+import cafe  # noqa: E402
+
+CAFE_TIME = os.environ.get("CAFE_TIME", "09:00")
+
+
+def cafe_build(today, force=False):
+    """({카페: (제목, 본문)}, 사유). 사유: 'skip' / 'pending' / 'empty'"""
+    recs = kakao_records()
+    if today.weekday() == 5:
+        out = {c: cafe.weekly_post(today, recs, c) for c in cafe.ORDER}
+        return ({c: p for c, p in out.items() if p} or None), "empty"
+    if not (is_trading(today) or force):
+        return None, "skip"
+    day = prev_trading(today).isoformat()
+    rows = kakao_day_rows(day, recs)
+    if not rows:
+        return None, "pending"
+    return {c: cafe.daily_post(day, rows, today, c) for c in cafe.ORDER}, day
+
+
+async def cafe_send(bot, posts, kid):
+    for c in cafe.ORDER:
+        if c not in posts:
+            continue
+        title, body = posts[c]
+        info = cafe.CAFES[c]
+        await send_admins(bot, f"🔔 네이버 카페 · {info['name']}에 올릴 글\n{info['url']}\n"
+                               f"아래 [제목] [본문]을 각각 길게 눌러 복사 → 카페 글쓰기에 붙여 넣기 → [올렸어요 ✅]\n태그: {cafe.TAGS}")
+        sent = []
+        markup = KM([[B("올렸어요 ✅", callback_data=f"adm:kakao_ok:{kid}{c}")]])
+        for uid in admin_ids():
+            try:
+                await bot.send_message(uid, title)
+                m = await bot.send_message(uid, body, reply_markup=markup, disable_web_page_preview=True)
+                sent.append([m.chat_id, m.message_id])
+            except Exception as e:
+                log.warning("cafe send %s: %s", uid, e)
+        if sent:
+            kset(f"kakao:{kid}{c}", "sent")
+            kset(f"kakaomsg:{kid}{c}", json.dumps(sent))
+            kakao_group(sent)
+            bot_jq = CAFE_JQ.get("jq")
+            if bot_jq:
+                bot_jq.run_once(cafe_remind, KAKAO_REMIND_MIN * 60, data=f"{kid}{c}", name=f"cafe:remind:{kid}{c}")
+
+
+CAFE_JQ = {}   # main() 에서 job_queue 를 넣어 둠 (/cafe now 로 보낸 글도 확인 알림)
+
+
+async def cafe_remind(ctx: ContextTypes.DEFAULT_TYPE):
+    """30분 안에 [올렸어요 ✅]를 안 누르면 한 번 더 (오픈채팅과 같은 방식)"""
+    kid = ctx.job.data
+    if kget(f"kakao:{kid}") != "sent":
+        return
+    name = next((v["name"] for c, v in cafe.CAFES.items() if kid.endswith(c)), "네이버 카페")
+    for chat_id, mid in json.loads(kget(f"kakaomsg:{kid}", "[]")):
+        try:
+            await ctx.bot.send_message(chat_id, f"⏰ 아직 안 올리셨다면 위 글을 {name}에 올려 주세요. 올리셨으면 [올렸어요 ✅]를 눌러 주세요.",
+                                       reply_to_message_id=mid)
+        except Exception as e:
+            log.info("cafe remind %s: %s", chat_id, e)
+
+
+async def cafe_first_notice(ctx: ContextTypes.DEFAULT_TYPE):
+    if kget("cafe_setup_sent") or not admin_ids():
+        return
+    kset("cafe_setup_sent", today_kst().isoformat())
+    await send_admins(ctx.bot, f"📌 네이버 카페 알림을 시작합니다. 거래일과 토요일 {CAFE_TIME}에 kocana · rof114 두 카페에 올릴 글이 "
+                               "카페마다 [제목] [본문]으로 옵니다. 올리신 뒤 [올렸어요 ✅]를 눌러 주세요. 30분 안에 안 누르시면 한 번 더 알려 드립니다. 명령: /cafe")
+
+
+async def cafe_job(ctx: ContextTypes.DEFAULT_TYPE):
+    if kget("cafe_pause") == "1":
+        return
+    today = today_kst()
+    kid = f"{today:%Y%m%d}cafe"
+    if kget(f"cafe:{kid}"):
+        return
+    posts, why = cafe_build(today)
+    if posts is None:
+        if why == "pending":
+            h, m = (int(x) for x in KAKAO_RETRY_UNTIL.split(":"))
+            if dt.datetime.now(KST).time() < dt.time(h, m):
+                ctx.job_queue.run_once(cafe_job, 15 * 60, name="cafe:retry")
+            else:
+                kset(f"cafe:{kid}", "skipped")
+                await send_admins(ctx.bot, "네이버 카페: 전 거래일 실적 승인이 없어 오늘 글은 건너뜁니다. 승인 뒤 /cafe now 로 받으실 수 있습니다.")
+        return
+    kset(f"cafe:{kid}", "sent")
+    await cafe_send(ctx.bot, posts, kid)
+
+
+def cafe_stats():
+    with db() as c:
+        rows = c.execute("SELECT src, COUNT(*) n, SUM(trial_used) t, SUM(status='paid') p FROM users "
+                         "WHERE src IN ('kocana','cafe') GROUP BY src").fetchall()
+    by = {r["src"]: r for r in rows}
+    lines = ["📈 네이버 카페 성과 (이 글은 올리지 마세요)"]
+    for c in cafe.ORDER:
+        r = by.get(cafe.CAFES[c]["src"])
+        lines.append(f"{cafe.CAFES[c]['name']}: 봇에 온 분 {r['n'] if r else 0}명 · 무료 체험 {(r['t'] or 0) if r else 0}명 · 유료 {(r['p'] or 0) if r else 0}명")
+    return "\n".join(lines)
+
+
+async def cmd_cafe(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user is None or not is_admin_id(update.effective_user.id):
+        return
+    a = (ctx.args[0].lower() if ctx.args else "")
+    if a in ("off", "on"):
+        kset("cafe_pause", "1" if a == "off" else "0")
+        return await update.message.reply_text("카페 정기 알림을 멈췄습니다. /cafe on 으로 다시 켭니다." if a == "off" else "카페 정기 알림을 다시 켰습니다.")
+    if a == "stats":
+        return await update.message.reply_text(cafe_stats())
+    if a == "now":
+        today = today_kst()
+        posts, why = cafe_build(today, force=True)
+        if posts is None:
+            return await update.message.reply_text("전 거래일 실적이 아직 승인 전입니다." if why == "pending" else "보낼 기록이 없습니다.")
+        return await cafe_send(ctx.bot, posts, f"{today:%Y%m%d}cafex{dt.datetime.now(KST):%H%M}")
+    state = "멈춤" if kget("cafe_pause") == "1" else "켜짐"
+    await update.message.reply_text("네이버 카페 알림 명령\n/cafe now — 오늘 카페 글을 지금 받기\n/cafe stats — 카페별 유입·체험·유료\n"
+                                    f"/cafe off | on — 정기 알림 멈추기·다시 켜기\n\n정기 알림: {state} · 거래일·토요일 {CAFE_TIME}")
+
+
 # ---------------------------------------------------------------- 실행
 async def main():
     if not TOKEN:
@@ -2116,6 +2249,7 @@ async def main():
     app.add_handler(CommandHandler("rec", cmd_rec))
     app.add_handler(CommandHandler("memberview", cmd_memberview))
     app.add_handler(CommandHandler("kakao", cmd_kakao))
+    app.add_handler(CommandHandler("cafe", cmd_cafe))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.CONTACT, on_contact))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
@@ -2126,6 +2260,10 @@ async def main():
     for slot, hm in KAKAO_TIMES.items():           # 오픈채팅에 올릴 글을 Sean님께 (08:20 · 12:30 · 20:30 · 토 주간 · 1일 월간)
         h, m = (int(x) for x in hm.split(":"))
         app.job_queue.run_daily(kakao_job, time=dt.time(h, m, tzinfo=KST), data=slot, name=f"kakao:{slot}")
+    CAFE_JQ["jq"] = app.job_queue
+    app.job_queue.run_once(cafe_first_notice, 90)
+    ch, cm = (int(x) for x in CAFE_TIME.split(":"))
+    app.job_queue.run_daily(cafe_job, time=dt.time(ch, cm, tzinfo=KST), name="cafe")   # 카페 두 곳에 올릴 글 (거래일 결과 · 토 주간)
     app.job_queue.run_once(kakao_first_setup, 60)   # 처음 배포 때 한 번: 첫 인사말·방 세팅 문구
 
     web_app = web.Application()
