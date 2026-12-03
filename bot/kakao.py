@@ -166,6 +166,22 @@ def comfort_text(d):
     return COMFORT[(week_no(d) * 2 + (d.weekday() == 4)) % len(COMFORT)] + "\n\n" + COMFORT_DISC
 
 
+# '주식만이 답일까?' 하락장 대응·헤지 관점 글 (Sean 12/3). 목 저녁 글을 대신함 (오픈채팅·텔레그램 채널·SNS 공통)
+# 원칙: '선물이 더 안전하다' 금지. 하락장에서도 대응 수단이 있다·헤지에 쓰인다·알면 선택지가 넓어진다 수준. 위험 고지 필수.
+HEDGE = [
+    f"📉 주식만이 과연 답일까요?\n\n글로벌 증시가 함께 내려앉는 날, 주식만 들고 있으면 기다리는 것 말고는 할 수 있는 게 많지 않습니다.\n\n선물은 하락에도 대응할 수 있고, 보유 자산의 하락 위험을 줄이는 헤지 수단으로도 쓰입니다. 제대로 알면 자산 관리의 선택지가 넓어집니다.\n\n포켓은 자동 시스템의 신호 결과를 손실일까지 매일 공개합니다.\n👉 전체 실적 {RECORD_LINK}",
+    f"📉 '선물옵션은 위험하다'는 말, 반은 맞고 반은 다릅니다.\n\n레버리지가 커서 손실 위험이 큰 것은 사실입니다. 하지만 원래는 가격 하락에 대비하는 헤지 수단으로 만들어진 상품이기도 합니다.\n\n막연히 피하기보다 정확히 알고 판단해 보세요. 포켓의 매일 기록이 그 시작이 될 수 있습니다.\n\n👉 10거래일 무료 체험 {BOT_LINK}",
+    f"📉 하락장에서 주식 계좌만 바라보며 버티고 계신가요?\n\n오를 때만 기회가 있는 건 아닙니다. 선물은 상승과 하락 양쪽으로 대응할 수 있는 도구입니다. 물론 규칙 없이 쓰면 손실도 빠르게 커집니다.\n\n포켓은 정해진 규칙대로만 움직이고, 좋은 날도 나쁜 날도 그대로 공개합니다. 직접 확인해 보세요.\n\n👉 10거래일 무료 체험 {BOT_LINK}",
+]
+
+
+def hedge_text(d):
+    """목요일이면 하락장 대응 글, 아니면 None"""
+    if d.weekday() != 3:
+        return None
+    return HEDGE[week_no(d) % len(HEDGE)] + "\n\n" + COMFORT_DISC
+
+
 def week_no(d):
     return d.isocalendar()[1]
 
@@ -181,7 +197,7 @@ def noon_text(d, records):
 
 
 def evening_text(d):
-    c = comfort_text(d)
+    c = comfort_text(d) or hedge_text(d)
     if c:
         return c
     return EVENING[(week_no(d) * 5 + d.weekday()) % len(EVENING)]
