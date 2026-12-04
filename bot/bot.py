@@ -884,9 +884,9 @@ def signal_problems(code, text):
 
 
 def in_feed_hours(now):
-    """엑셀 표가 들어와야 하는 시간: 거래일 08:30 ~ 다음 날 05:30 (KST)."""
+    """엑셀 표가 들어와야 하는 시간: 거래일 08:30 ~ 다음 날 07:00 (KST). 해외선물 마지막 거래가 06:30~06:50 이라 07:00 까지 지켜봄."""
     t = now.time()
-    if dt.time(5, 30) <= t < dt.time(8, 30):
+    if dt.time(7, 0) <= t < dt.time(8, 30):
         return False
     day = now.date() if t >= dt.time(8, 30) else now.date() - dt.timedelta(days=1)
     return is_trading(day)
@@ -1625,10 +1625,10 @@ async def cmd_position(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(position_text(u, u["lang"] or "ko"))
 
 
-# ---------------------------------------------------------------- 실적 확인 (화~토 06:50)
+# ---------------------------------------------------------------- 실적 확인 (화~토 06:57)
 # 봇이 엑셀 표로 쌓은 그날 실적(pnl_day)을 Sean님께 보내 확인을 받고, [승인]을 누르면 GitHub 워크플로
 # Records auto 가 몇 분 안에 가져가 public/records.json 에 넣고 홈페이지·채널에 올림 (python bot.py export-approved).
-REC_TIME = os.environ.get("REC_TIME", "06:50")
+REC_TIME = os.environ.get("REC_TIME", "06:57")   # 마지막 청산(~06:50) 뒤, 거래일이 바뀌는 07:00 전
 
 
 def rec_approvers():
@@ -2002,7 +2002,7 @@ async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
                 if not kget(f"kakaowait:{kid}"):
                     kset(f"kakaowait:{kid}", "1")
                     await send_admins(ctx.bot, "🔔 오픈채팅 아침 결과: 전 거래일 실적이 아직 승인 전입니다. "
-                                               "06:50 실적 표에서 [승인 · 올리기]를 누르시면 15분 안에 올릴 글을 보내 드립니다.")
+                                               "06:57 실적 표에서 [승인 · 올리기]를 누르시면 15분 안에 올릴 글을 보내 드립니다.")
                 ctx.job_queue.run_once(kakao_job, 15 * 60, data=slot, name=f"kakao:{slot}:retry")
             else:
                 kset(f"kakao:{kid}", "skipped")
