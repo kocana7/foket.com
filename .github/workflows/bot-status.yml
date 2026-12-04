@@ -23,6 +23,8 @@ jobs:
           sudo grep -h "/bot-api/" /var/log/nginx/access.log 2>/dev/null | tail -n 10 | awk '{print $4, $6, $7, $9}'
           echo "== 엑셀이 보낸 신호 요청 (최근 30건, 시각·결과만) =="
           sudo sh -c 'cat /var/log/nginx/access.log.1 /var/log/nginx/access.log 2>/dev/null' | grep -h "/bot-api/signal" | tail -n 30 | awk '{print $4, $9}'
+          echo "== 엑셀 표 전송 횟수 (10분 단위, UTC. 엑셀 2개가 다 돌면 약 120회) =="
+          sudo sh -c 'cat /var/log/nginx/access.log.1 /var/log/nginx/access.log 2>/dev/null' | grep -h "POST /bot-api/position" | awk '{print substr($4,2,16)"0"}' | sort | uniq -c | tail -n 160 | awk '{printf "%s %s | ", $2, $1} NR%6==0 {print ""}'; echo
           echo "== 봇 오류 (최근 24시간, 숫자·토큰은 가림) =="
           sudo journalctl -u foket-bot --since "24 hours ago" --no-pager 2>/dev/null | grep -Ei "error|exception|traceback" | sed -E 's/bot[0-9]+:[A-Za-z0-9_-]+/bot***/g; s/[0-9]{6,}/***/g' | tail -n 15
           echo "== 봇 DB =="
