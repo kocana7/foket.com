@@ -37,6 +37,15 @@ jobs:
               print("표의 포지션 변화 (최근 30):", q("SELECT substr(at,6,14), code, pos FROM pos_log ORDER BY rowid DESC LIMIT 30"))
           except Exception:
               pass
+          try:
+              print("실적 표 pnl_day (최근 3일, 거래일·종목·데일리·청산손익 글자·장중최저 글자·마지막 갱신·파일):")
+              for r in q("SELECT day, code, daily, pnl_text, min_text, min_total, last_at, src FROM pnl_day WHERE day >= date('now','-3 day') ORDER BY day, code"):
+                  print("  ", r)
+              print("표의 포지션 변화 (최근 3일, 파일 포함):")
+              for r in q("SELECT substr(at,6,14), src, code, pos FROM pos_log WHERE at >= date('now','-3 day') ORDER BY rowid"):
+                  print("  ", r)
+          except Exception as e:
+              print("pnl_day/pos_log:", e)
           print("회원 상태:", q("SELECT status, COUNT(*) FROM users GROUP BY status"))
           print("신호 발송 (최근 20):", q("SELECT at, service, sent FROM signals ORDER BY id DESC LIMIT 20"))
           PY
