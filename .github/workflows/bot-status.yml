@@ -25,6 +25,25 @@ jobs:
           sudo sh -c 'cat /var/log/nginx/access.log.1 /var/log/nginx/access.log 2>/dev/null' | grep -h "/bot-api/signal" | tail -n 30 | awk '{print $4, $9}'
           echo "== 엑셀 표 전송 횟수 (10분 단위, UTC. 엑셀 2개가 다 돌면 약 120회) =="
           sudo sh -c 'cat /var/log/nginx/access.log.1 /var/log/nginx/access.log 2>/dev/null' | grep -h "POST /bot-api/position" | awk '{print substr($4,2,16)"0"}' | sort | uniq -c | tail -n 160 | awk '{printf "%s %s | ", $2, $1} NR%6==0 {print ""}'; echo
+          echo "== 엑셀 표 전송: 끊김 앞뒤 (30초 넘게 빈 곳, 시각 UTC · 응답코드 · 요청 크기 · 프로그램) =="
+          sudo sh -c 'cat /var/log/nginx/access.log.1 /var/log/nginx/access.log 2>/dev/null' | grep -h "POST /bot-api/position" \
+            | awk -F'"' '{split($1,a," "); t=substr(a[4],2); split($3,b," "); print t, b[1], b[2], $6}' \
+            | python3 -c '
+          import sys, datetime as d
+          prev=None; pl=""
+          for ln in sys.stdin:
+              p=ln.split(" ",3); t=d.datetime.strptime(p[0],"%d/%b/%Y:%H:%M:%S")
+              if prev and (t-prev).total_seconds()>30:
+                  print("끊김", int((t-prev).total_seconds()//60), "분 |", pl.strip(), "=>", ln.strip())
+              prev=t; pl=ln
+          '
+          echo "== 응답코드·프로그램별 표 전송 수 (2일) =="
+          sudo sh -c 'cat /var/log/nginx/access.log.1 /var/log/nginx/access.log 2>/dev/null' | grep -h "/bot-api/" | awk -F'"' '{split($3,b," "); print $2 "|" b[1] "|" $6}' | sed -E 's/\?[^ ]*//' | sort | uniq -c | sort -rn | head -n 15
+          echo "== nginx 오류 로그 (bot-api, 최근 20) =="
+          sudo sh -c 'cat /var/log/nginx/error.log.1 /var/log/nginx/error.log 2>/dev/null' | grep -h "bot-api" | tail -n 20 | cut -c1-220
+          echo "== 서버 재시작·봇 재시작 기록 (2일) =="
+          last -x reboot 2>/dev/null | head -n 3
+          sudo journalctl -u foket-bot --since "2 days ago" --no-pager 2>/dev/null | grep -E "Started|Stopped|Stopping" | tail -n 15
           echo "== 봇 오류 (최근 24시간, 숫자·토큰은 가림) =="
           sudo journalctl -u foket-bot --since "24 hours ago" --no-pager 2>/dev/null | grep -Ei "error|exception|traceback" | sed -E 's/bot[0-9]+:[A-Za-z0-9_-]+/bot***/g; s/[0-9]{6,}/***/g' | tail -n 15
           echo "== 봇 DB =="
