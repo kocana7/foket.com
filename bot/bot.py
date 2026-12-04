@@ -1128,7 +1128,10 @@ def record_pnl(c, cells, daily, now_dt, src):
     jtext = cells[8] if len(cells) > 8 else ""      # J열 장중 최저 (데일리 표시 Y 다음 칸)
     jmin = money_num(jtext, krw)
     day = trading_day_of(now_dt)
-    r = c.execute("SELECT min_total FROM pnl_day WHERE day=? AND code=?", (day, code)).fetchone()
+    r = c.execute("SELECT min_total, pnl, min_sheet, src FROM pnl_day WHERE day=? AND code=?", (day, code)).fetchone()
+    # 한 종목은 한 엑셀에서만 거래함. 그 엑셀이 잠시 멈춘 사이 다른 엑셀의 빈 줄($0)이 그날 값을 지우지 않게 (12/3 골드·S&P 0 사고)
+    if r is not None and src and r["src"] and r["src"] != src and not pnl and not jmin and (r["pnl"] or r["min_sheet"]):
+        return
     mn = total if r is None or r["min_total"] is None else min(r["min_total"], total)
     c.execute("INSERT OR REPLACE INTO pnl_day(day, code, name, daily, pnl, pnl_text, min_total, min_sheet, min_text, cur, last_at, src) "
               "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -1703,6 +1706,10 @@ def rec_text(day, rows):
         for r in part:
             lines.append(f"• {r['name']}({r['code']}): {money_fmt(r['pnl'], r['cur'])} / {money_fmt(r['low'], r['cur'])}"
                          + (" ✏️" if r["fixed"] else ""))
+        lines.append("")
+    zero = [r["code"] for r in rows if not r["pnl"] and not r["low"] and not r["fixed"]]
+    if zero:
+        lines.append("⚠️ 거래했는데 0으로 잡힌 종목: " + ", ".join(zero) + " (엑셀이 멈췄던 시간이 있었을 수 있음. 엑셀 값 확인 후 /rec 로 고쳐 주세요)")
         lines.append("")
     with db() as c:
         open_pos = [(r["code"], json.loads(r["data"])) for r in c.execute("SELECT code, data FROM positions")]
