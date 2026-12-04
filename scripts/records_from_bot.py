@@ -41,7 +41,10 @@ def candidates(d):
         pnl = r.get("pnl")
         if pnl is None or (pnl == 0 and r["code"] not in traded):
             continue                              # 거래가 없던 종목은 기록하지 않음
-        sym, name, cur = NAMES.get(r["code"], (r["code"], r.get("name") or r["code"], r.get("cur") or "USD"))
+        if r["code"] not in NAMES:                # 모르는 종목코드(예: /rec 오타 GO)는 실적에 넣지 않음
+            print(f"경고: 모르는 종목코드 {r['code']} 는 건너뜁니다", file=sys.stderr)
+            continue
+        sym, name, cur = NAMES[r["code"]]
         mn = r.get("min_sheet")                   # 시트 J열 장중 최저
         if mn is None:
             mn = r.get("min_total")               # J열이 안 왔으면 청산+평가손익 최저로 대신
