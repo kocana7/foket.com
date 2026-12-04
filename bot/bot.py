@@ -1668,7 +1668,7 @@ def rec_rows(day):
         rows = [dict(r) for r in c.execute("SELECT * FROM pnl_day WHERE day=? ORDER BY daily DESC, code", (day,))]
         traded = {r[0] for r in c.execute("SELECT code FROM pos_log WHERE at>=? AND at<?",
                                           (d0.isoformat(timespec="seconds"), (d0 + dt.timedelta(days=1)).isoformat(timespec="seconds")))}
-        fixes = rec_fixes(c, day)
+        fixes = {k: v for k, v in rec_fixes(c, day).items() if k in KNOWN_CODES}   # 모르는 코드(예: GO)는 빼기
     out = []
     for r in rows:
         low = r.get("min_sheet")
@@ -1831,6 +1831,8 @@ async def cmd_rec(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             low = float(a[2].replace(",", "")) if len(a) > 2 else 0.0
         except Exception:
             return await update.message.reply_text("예: /rec NQ -7450 -8470  (종목코드 청산손익 장중최저, 코스피200은 원 단위)")
+        if code not in KNOWN_CODES:                  # 오타(예: GO) 가 실적에 새 종목으로 올라가지 않게
+            return await update.message.reply_text(f"모르는 종목코드입니다: {code}\n쓸 수 있는 코드: " + ", ".join(sorted(KNOWN_CODES)))
         with db() as c:
             c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recfix:{day}:{code}", json.dumps([pnl, low])))
         if rec_state(day) in ("ok", "done"):        # 승인 뒤 고치면 다시 승인받음
