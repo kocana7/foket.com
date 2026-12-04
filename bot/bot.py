@@ -1878,12 +1878,12 @@ def mark_done(day, note=""):
 import kakao  # noqa: E402
 
 KAKAO_TIMES = dict(x.split("=", 1) for x in os.environ.get(
-    "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=20:30,weekly=10:00,monthly=10:00").split(",") if "=" in x)
+    "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=09:20,weekly=10:00,monthly=10:00").split(",") if "=" in x)
 KAKAO_CHANNEL_SLOTS = [x for x in os.environ.get("KAKAO_CHANNEL_SLOTS", "noon,evening,weekly,monthly").split(",") if x]
 KAKAO_REMIND_MIN = int(os.environ.get("KAKAO_REMIND_MIN", "30"))
 KAKAO_RETRY_UNTIL = os.environ.get("KAKAO_RETRY_UNTIL", "11:00")    # 아침 결과: 실적 승인 전이면 이 시각까지 15분마다 다시 확인
 RECORDS_PATH = os.environ.get("RECORDS_PATH", "/var/www/foket/public/records.json")
-KAKAO_LABEL = {"morning": "☀️ 아침 결과", "noon": "💡 낮 한마디", "evening": "🌙 저녁 안내",
+KAKAO_LABEL = {"morning": "☀️ 아침 결과", "noon": "💡 낮 한마디", "evening": "☀️ 오전 안내",
                "weekly": "📊 주간 리포트", "monthly": "📅 월간 리포트", "setup": "📌 방 세팅"}
 
 
@@ -2058,7 +2058,7 @@ async def kakao_first_setup(ctx: ContextTypes.DEFAULT_TYPE):
         return
     kset("kakao_setup_sent", today_kst().isoformat())
     await send_admins(ctx.bot, "📌 오픈채팅방 알림을 시작합니다. 첫 인사말과 방 세팅 문구를 보내 드립니다.\n"
-                               "앞으로 거래일 08:20 · 12:30 · 20:30, 토요일 10:00, 매월 1일 10:00에 올릴 글이 옵니다. 명령: /kakao")
+                               "앞으로 거래일 08:20 · 09:20 · 12:30, 토요일 10:00, 매월 1일 10:00에 올릴 글이 옵니다. 명령: /kakao")
     for title, text in kakao.setup_texts():
         await kakao_send(ctx.bot, "setup", text, "", button=False, title=f"방 세팅 · {title}")
 
@@ -2130,7 +2130,7 @@ async def main():
     rh, rm = (int(x) for x in REC_TIME.split(":"))
     app.job_queue.run_daily(rec_job, time=dt.time(rh, rm, tzinfo=KST))
     app.job_queue.run_repeating(feed_watch_job, interval=60, first=120)
-    for slot, hm in KAKAO_TIMES.items():           # 오픈채팅에 올릴 글을 Sean님께 (08:20 · 12:30 · 20:30 · 토 주간 · 1일 월간)
+    for slot, hm in KAKAO_TIMES.items():           # 오픈채팅에 올릴 글을 Sean님께 (08:20 아침 결과 · 09:20 오전 안내 · 12:30 낮 · 토 주간 · 1일 월간)
         h, m = (int(x) for x in hm.split(":"))
         app.job_queue.run_daily(kakao_job, time=dt.time(h, m, tzinfo=KST), data=slot, name=f"kakao:{slot}")
     app.job_queue.run_once(kakao_first_setup, 60)   # 처음 배포 때 한 번: 첫 인사말·방 세팅 문구
