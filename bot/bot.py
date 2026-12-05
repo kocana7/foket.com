@@ -883,29 +883,154 @@ def signal_problems(code, text):
     return p
 
 
+# 감시 시간 = 우리가 거래하는 거래소 시간을 모두 덮는 구간 (KST)
+#   CME(골드·S&P500·나스닥·원유·실버 등): 시카고 17:00 ~ 다음 날 16:00 → 겨울 08:00~07:00, 여름(미국 서머타임) 07:00~06:00
+#   한국선물(코스피200): 주간 08:45~15:45, 야간 18:00~05:00 / 홍콩(HSI): 10:15~17:30, 야간 18:15~04:00
+#   → CME 세션이 나머지를 모두 덮으므로 CME 개장~마감을 기준으로 씀. 미국 서머타임은 자동 반영.
+CME_TZ = ZoneInfo("America/Chicago")
+CME_OPEN = dt.time(17, 0)      # 시카고 시각, 전날
+CME_CLOSE = dt.time(16, 0)     # 시카고 시각
+FEED_REMIND_MIN = int(os.environ.get("FEED_REMIND_MIN", "60"))   # 끊김이 이어지면 이 간격(분)으로 다시 알림
+FEED_FORGET_DAYS = 7           # 이 기간 표가 한 번도 안 온 엑셀 파일은 감시 목록에서 뺌 (주말 넘어 월요일 아침도 지켜보게)
+FEED_LOADED = False            # 봇 재시작 뒤 DB에서 엑셀 상태를 한 번 불러옴
+FEED_SAVED = {}                # 엑셀 파일 → DB에 마지막으로 저장한 시각 (1분에 한 번만 저장)
+FEED_REMINDED = {}             # 엑셀 파일 → 마지막 끊김 알림 시각
+
+
+def feed_session(now):
+    """지금 속한 거래 세션 (시작, 끝) KST. 거래 시간이 아니면 None.
+    세션 이름 = 시작하는 날(KST). 그날이 주말이거나 holidays.txt 에 있으면 감시 안 함."""
+    for d in (now.date(), now.date() - dt.timedelta(days=1)):
+        start = dt.datetime.combine(d - dt.timedelta(days=1), CME_OPEN, tzinfo=CME_TZ).astimezone(KST)
+        end = dt.datetime.combine(d, CME_CLOSE, tzinfo=CME_TZ).astimezone(KST)
+        if start <= now < end and is_trading(start.date()):
+            return start, end
+    return None
+
+
 def in_feed_hours(now):
-    """엑셀 표가 들어와야 하는 시간: 거래일 08:30 ~ 다음 날 07:00 (KST). 해외선물 마지막 거래가 06:30~06:50 이라 07:00 까지 지켜봄."""
-    t = now.time()
-    if dt.time(7, 0) <= t < dt.time(8, 30):
-        return False
-    day = now.date() if t >= dt.time(8, 30) else now.date() - dt.timedelta(days=1)
-    return is_trading(day)
+    return feed_session(now) is not None
+
+
+def feed_window_start(now):
+    """지금 거래 시간이 시작된 시각."""
+    w = feed_session(now)
+    return w[0] if w else now
+
+
+def feed_load():
+    """봇이 다시 켜져도(배포·재시작) 엑셀 파일 목록과 끊김 상태를 이어서 지켜보게 DB에서 불러옴."""
+    global FEED_LOADED
+    if FEED_LOADED:
+        return
+    FEED_LOADED = True
+    try:
+        seen = json.loads(kget("feed_seen", "{}") or "{}")
+        for src, at in seen.items():
+            if src not in SRC_SEEN:
+                SRC_SEEN[src] = dt.datetime.fromisoformat(at)
+        for src in json.loads(kget("feed_down", "[]") or "[]"):
+            if src in SRC_SEEN:
+                SRC_DOWN.add(src)
+                FEED_REMINDED.setdefault(src, dt.datetime.now(KST))   # 재시작 직후 같은 끊김을 또 알리지 않게
+    except Exception as e:
+        log.warning("feed_load: %s", e)
+
+
+def feed_save(force=False):
+    now = dt.datetime.now(KST)
+    if not force and FEED_SAVED.get("_") and (now - FEED_SAVED["_"]).total_seconds() < 60:
+        return
+    FEED_SAVED["_"] = now
+    try:
+        kset("feed_seen", json.dumps({k: v.isoformat(timespec="seconds") for k, v in SRC_SEEN.items()}, ensure_ascii=False))
+        kset("feed_down", json.dumps(sorted(SRC_DOWN), ensure_ascii=False))
+    except Exception as e:
+        log.warning("feed_save: %s", e)
+
+
+async def feed_mark_seen(app, src, now_dt):
+    """엑셀 표가 들어올 때마다: 끊겼던 파일이면 복구 알림."""
+    feed_load()
+    if src in SRC_DOWN:
+        SRC_DOWN.discard(src)
+        FEED_REMINDED.pop(src, None)
+        last = SRC_SEEN.get(src)
+        mins = int((now_dt - last).total_seconds() / 60) if last else 0
+        ws = feed_window_start(now_dt)
+        if last and last < ws:     # 장 시작 전부터 꺼져 있었음: 장 시작부터 센 시간
+            mins = int((now_dt - ws).total_seconds() / 60)
+            note = f" (장 시작 {ws:%H:%M} 뒤 {mins}분 만에 들어옴)."
+        else:
+            note = f" (마지막 {last:%H:%M:%S} → 지금 {now_dt:%H:%M:%S}, 약 {mins}분 끊김)." if last else "."
+        await alert_admin(app, f"up:{src}:{now_dt:%H%M}", f"✅ 복구: 엑셀 '{src}' 표가 다시 들어옵니다" + note,
+                          once_per_day=False)
+        SRC_SEEN[src] = now_dt
+        feed_save(force=True)
+        return
+    SRC_SEEN[src] = now_dt
+    feed_save()
 
 
 async def feed_watch_job(ctx: ContextTypes.DEFAULT_TYPE):
-    """1분마다: 엑셀 파일별로 표가 끊겼는지 확인하고, 끊김·복구를 알림."""
+    """1분마다: 거래 시간에 엑셀 파일별로 표가 FEED_GAP_MIN분 넘게 안 들어오면 알림.
+    끊김은 한 번 알리고, 이어지면 FEED_REMIND_MIN분마다 다시 알림. 다시 들어오면 복구 알림(http_position)."""
+    feed_load()
     now = dt.datetime.now(KST)
+    changed = False
     for src, at in list(SRC_SEEN.items()):
-        gap = (now - at).total_seconds() / 60
-        if gap >= FEED_GAP_MIN and src not in SRC_DOWN and in_feed_hours(now):
-            SRC_DOWN.add(src)
-            await alert_admin(ctx.application, f"down:{src}:{at:%H%M}",
-                              f"엑셀 '{src}' 에서 {int(gap)}분째 표가 들어오지 않습니다 (마지막 {at:%H:%M:%S}). "
-                              "이 파일의 신호와 포지션 조회가 멈춰 있습니다. 엑셀과 StartFoketBot 을 확인해 주세요.",
-                              once_per_day=False)
-        if gap > 24 * 60:
+        if (now - at).days >= FEED_FORGET_DAYS:
             SRC_SEEN.pop(src, None)
             SRC_DOWN.discard(src)
+            FEED_REMINDED.pop(src, None)
+            changed = True
+            continue
+        if not in_feed_hours(now):
+            continue
+        since = max(at, feed_window_start(now))       # 장 시작 전 마지막 기록이면 장 시작부터 셈
+        gap = (now - since).total_seconds() / 60
+        if gap < FEED_GAP_MIN:
+            continue
+        last_alert = FEED_REMINDED.get(src)
+        if src in SRC_DOWN and last_alert and (now - last_alert).total_seconds() < FEED_REMIND_MIN * 60:
+            continue
+        first = src not in SRC_DOWN
+        SRC_DOWN.add(src)
+        FEED_REMINDED[src] = now
+        changed = True
+        if at < feed_window_start(now):
+            head = f"⚠️ 장이 열렸는데 엑셀 '{src}' 표가 아직 안 들어옵니다 (마지막 {at:%m-%d %H:%M})."
+        else:
+            head = f"⚠️ 엑셀 '{src}' 에서 {int((now - at).total_seconds() / 60)}분째 표가 들어오지 않습니다 (마지막 {at:%H:%M:%S})."
+        await alert_admin(ctx.application, f"down:{src}:{now:%m%d%H%M}",
+                          ("" if first else "[계속] ") + head +
+                          " 이 파일의 신호와 포지션 조회가 멈춰 있습니다. 엑셀과 StartFoketBot 을 확인해 주세요."
+                          + ("" if first else f" (복구될 때까지 {FEED_REMIND_MIN}분마다 알림)"),
+                          once_per_day=False)
+    if changed:
+        feed_save(force=True)
+
+
+def feed_status_text():
+    feed_load()
+    now = dt.datetime.now(KST)
+    if not SRC_SEEN:
+        return "엑셀 표가 아직 한 번도 들어오지 않았습니다. 엑셀에서 StartFoketBot 을 실행해 주세요."
+    lines = [f"엑셀 표 수신 상태 ({now:%m-%d %H:%M}, 거래 시간 {'중' if in_feed_hours(now) else '아님'})"]
+    for src, at in sorted(SRC_SEEN.items(), key=lambda x: x[1], reverse=True):
+        mins = int((now - at).total_seconds() / 60)
+        mark = "❌ 끊김" if src in SRC_DOWN else ("✅" if mins < FEED_GAP_MIN else "⏸")
+        lines.append(f"{mark} {src}: 마지막 {at:%m-%d %H:%M:%S} ({mins}분 전)")
+    w = feed_session(now)
+    lines.append((f"이번 거래 시간 {w[0]:%m-%d %H:%M} ~ {w[1]:%m-%d %H:%M}. " if w else "") +
+                 f"거래 시간(CME 개장~마감, 한국선물·홍콩 포함)에 {FEED_GAP_MIN}분 넘게 안 들어오면 알림, "
+                 f"이어지면 {FEED_REMIND_MIN}분마다 다시, 들어오면 복구 알림.")
+    return "\n".join(lines)
+
+
+async def cmd_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if is_admin_id(update.effective_user.id):
+        await update.message.reply_text(feed_status_text())
 
 
 async def broadcast_signal(app, code, text):
@@ -1155,12 +1280,7 @@ async def http_position(request):
     src = str(d.get("src", ""))[:100]
     app = request.app["tg"]
     if src:
-        if src in SRC_DOWN:
-            SRC_DOWN.discard(src)
-            last = SRC_SEEN.get(src)
-            await alert_admin(app, f"up:{src}:{now_dt:%H%M}", f"엑셀 '{src}' 표가 다시 들어옵니다"
-                              + (f" (끊긴 시간 {last:%H:%M:%S} ~ {now_dt:%H:%M:%S})." if last else "."), once_per_day=False)
-        SRC_SEEN[src] = now_dt
+        await feed_mark_seen(app, src, now_dt)
     unknown = []
     n = 0
     # 데일리 표시는 두 엑셀 파일을 합쳐서 봄: 데일리 종목이 2번 파일에만 있어도, 포지션은 1번 파일 줄이 지켜져도 데일리로 남게
@@ -2125,6 +2245,7 @@ async def main():
     app.add_handler(CommandHandler("rec", cmd_rec))
     app.add_handler(CommandHandler("memberview", cmd_memberview))
     app.add_handler(CommandHandler("kakao", cmd_kakao))
+    app.add_handler(CommandHandler("feed", cmd_feed))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.CONTACT, on_contact))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))

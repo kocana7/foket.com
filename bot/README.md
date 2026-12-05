@@ -19,7 +19,7 @@
 8. 현재 포지션: 엑셀 → `POST /position` (표 전체) → 회원이 버튼이나 "포지션" 글을 보내면 자기 종목 줄만 보여 줌. 5분 넘게 갱신 없으면 경고
 9. 일반 질문은 AI가 회원 언어로 답변. 결제 문제·환불·제휴 등은 Sean님께 전달, Sean님이 그 메시지에 '답장'하면 회원에게 전달
 10. ROF 교육회원: 메뉴 "ROF 교육 신청" → 수강료 안내(300만원 / 해외 $2,000) → 희망 시작일·입금자명 → Sean님 [교육비 입금 확인] → 시작일부터 120거래일 데일리/셀렉트 신호 (EDU_DAYS, EDU_PRICE_KRW, EDU_PRICE_USD)
-11. 매일 07:00(KST) 기간 처리 + Sean님께 회원 현황 요약. Sean님 명령: /stats, /signal 내용, /signals(최근 발송 신호), /testsignal(Sean님께만 가상 신호), /position, /excel, /newkey, /notice 공지(미리보기 후 보내기 → 봇 이용자 전원 + /setnotice 로 등록한 단체방)
+11. 매일 07:00(KST) 기간 처리 + Sean님께 회원 현황 요약. Sean님 명령: /stats, /signal 내용, /signals(최근 발송 신호), /testsignal(Sean님께만 가상 신호), /position, /feed(엑셀 표 수신 상태), /excel, /newkey, /notice 공지(미리보기 후 보내기 → 봇 이용자 전원 + /setnotice 로 등록한 단체방)
 12. 공개 채널 결과 자동 게시: 실적 기록(public/records.json)이 main에 반영되면 워크플로 **Channel results** 가 그날 결과 글(`scripts/channel_post.py`)을 만들어 봇 `POST /channel` 로 넘기고, 봇이 공개 채널 @foketcenter(RESULT_CHANNEL)에 올립니다. 같은 날짜는 한 번만. 봇이 채널 관리자('메시지 게시' 권한)여야 하며, Sean님이 봇에 `/channeltest` 를 보내면 확인됩니다. 수동 실행은 Actions → Channel results → Run workflow (preview = Sean님께만 미리보기)
 
 13. **오픈채팅 알림** (`kakao.py`): 봇은 카카오톡에 올릴 수 없으므로, 오픈채팅방에 올릴 글을 정해진 시각에 관리자 계정(기존 관리자 + @kocana7)으로 보냅니다. 머리 알림 다음에 본문만 따로 오니 본문을 길게 눌러 복사 → 오픈채팅방에 붙여 넣고 [올렸어요 ✅]. 30분 안에 안 누르면 한 번 더 알림.
@@ -40,3 +40,4 @@
 - 엑셀 키(SIGNAL_KEY)는 서버에서 한 번 만들어 유지합니다. Sean님이 봇에 `/excel` 을 보내면 주소와 키가 Sean님께만 보입니다. 키가 노출되면 `/newkey` 를 보내면 새 키로 바로 바뀌고 이전 키는 무효가 됩니다(엑셀 BOT_KEY 도 새 값으로 바꿔야 함).
 - 수동 설치도 가능: 서버에서 `cd /var/www/foket/bot && sudo bash install.sh`
 - 상태 확인: `sudo systemctl status foket-bot`, 기록: `sudo journalctl -u foket-bot -n 50`
+13. 엑셀 데이터 끊김 알림: 거래 시간(CME 개장~마감 = 겨울 08:00~다음 날 07:00, 미국 서머타임 07:00~06:00 KST. 한국선물 주·야간, 홍콩 HSI 주·야간 포함)에 엑셀 파일별로 표가 5분 넘게 안 들어오면 Sean님께 텔레그램 알림. 끊김이 이어지면 60분마다(FEED_REMIND_MIN) 다시, 다시 들어오면 복구 알림. 장이 열렸는데 엑셀이 아직 안 켜졌을 때도 알림. 주말과 holidays.txt 날짜는 감시 안 함. 봇이 재시작돼도 상태를 DB에서 이어 감. `/feed` 로 현재 상태 확인
