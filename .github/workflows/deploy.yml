@@ -96,11 +96,13 @@ jobs:
           BOT_BANK_INFO: ${{ secrets.BOT_BANK_INFO }}
           BOT_OVERSEAS_INFO: ${{ secrets.BOT_OVERSEAS_INFO }}
           BOT_GH_TOKEN: ${{ secrets.BOT_GH_TOKEN }}
+          C2_API_KEY: ${{ secrets.C2_API_KEY }}
+          C2_STRATEGY_ID: ${{ secrets.C2_STRATEGY_ID }}
         run: |
           if [ -z "$BOT_TOKEN" ]; then echo "BOT_TOKEN secret 없음: 봇 설치 건너뜀"; exit 0; fi
           # 값은 명령줄에 넣지 않고 표준입력으로 서버에 보냄 (서버에서 읽은 뒤 바로 삭제)
           umask 077
-          for v in BOT_TOKEN BOT_ADMIN_CHAT_ID ANTHROPIC_API_KEY BOT_BANK_INFO BOT_OVERSEAS_INFO BOT_GH_TOKEN; do
+          for v in BOT_TOKEN BOT_ADMIN_CHAT_ID ANTHROPIC_API_KEY BOT_BANK_INFO BOT_OVERSEAS_INFO BOT_GH_TOKEN C2_API_KEY C2_STRATEGY_ID; do
             printf "%s=%q\n" "$v" "${!v}"
           done > bot.env
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ubuntu@34.212.176.114 \
