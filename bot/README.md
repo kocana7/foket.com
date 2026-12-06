@@ -36,8 +36,13 @@
 - GitHub 저장소 Settings → Secrets and variables → Actions 에 아래 값을 넣으면, main 배포 때마다 봇이 설치·갱신됩니다. AWS 로그인 필요 없음.
   - `BOT_TOKEN` (BotFather 토큰, 필수), `BOT_ADMIN_CHAT_ID` (Sean님 텔레그램 Id 숫자, 필수)
   - `ANTHROPIC_API_KEY` (AI 상담, 선택), `BOT_BANK_INFO` (입금 계좌), `BOT_OVERSEAS_INFO` (해외 결제, 선택)
+  - `C2_API_KEY`, `C2_STRATEGY_ID` (Collective2 기록, 선택)
 - 봇은 서버 안 `127.0.0.1:8091` 에서만 열리고, 엑셀은 `https://foket.com/bot-api/` (nginx) 로 보냅니다. 포트를 따로 열 필요 없음.
 - 엑셀 키(SIGNAL_KEY)는 서버에서 한 번 만들어 유지합니다. Sean님이 봇에 `/excel` 을 보내면 주소와 키가 Sean님께만 보입니다. 키가 노출되면 `/newkey` 를 보내면 새 키로 바로 바뀌고 이전 키는 무효가 됩니다(엑셀 BOT_KEY 도 새 값으로 바꿔야 함).
 - 수동 설치도 가능: 서버에서 `cd /var/www/foket/bot && sudo bash install.sh`
 - 상태 확인: `sudo systemctl status foket-bot`, 기록: `sudo journalctl -u foket-bot -n 50`
-13. 엑셀 데이터 끊김 알림: 거래 시간(CME 개장~마감 = 겨울 08:00~다음 날 07:00, 미국 서머타임 07:00~06:00 KST. 한국선물 주·야간, 홍콩 HSI 주·야간 포함)에 엑셀 파일별로 표가 5분 넘게 안 들어오면 Sean님께 텔레그램 알림. 끊김이 이어지면 60분마다(FEED_REMIND_MIN) 다시, 다시 들어오면 복구 알림. 장이 열렸는데 엑셀이 아직 안 켜졌을 때도 알림. 주말과 holidays.txt 날짜는 감시 안 함. 봇이 재시작돼도 상태를 DB에서 이어 감. `/feed` 로 현재 상태 확인
+14. **Collective2 기록** (`c2.py`): 엑셀 신호를 회원에게 보낸 뒤 같은 신호를 C2 전략에도 시장가 주문으로 보냅니다(제3자 실적 기록). GitHub Secrets 에 `C2_API_KEY`, `C2_STRATEGY_ID` 가 있을 때만 켜지고, 없으면 아무것도 안 합니다.
+   - 처음엔 CME 종목만 (코스피200·항셍 제외). 신호 문장 "매수 진입 / 매도 진입 / 청산 / → 전환" 으로 목표 포지션(±1계약, 0)을 정하고, C2에서 지금 들고 있는 포지션과 다를 때만 주문. 청산은 들고 있던 월물로, 진입은 근월물(자동 계산, `C2_SYMBOLS` 로 직접 지정 가능)
+   - C2 쪽이 실패해도 회원 신호에는 영향 없고 Sean님께 [점검 알림]. 매일 07:00 현황에 24시간 성공·실패 건수
+   - 명령: /c2 (상태·C2 보유 포지션·최근 기록), /c2 check (키 확인), /c2 sym NQ (C2 심볼 찾기), /c2 off|on
+15. 엑셀 데이터 끊김 알림: 거래 시간(CME 개장~마감 = 겨울 08:00~다음 날 07:00, 미국 서머타임 07:00~06:00 KST. 한국선물 주·야간, 홍콩 HSI 주·야간 포함)에 엑셀 파일별로 표가 5분 넘게 안 들어오면 Sean님께 텔레그램 알림. 끊김이 이어지면 60분마다(FEED_REMIND_MIN) 다시, 다시 들어오면 복구 알림. 장이 열렸는데 엑셀이 아직 안 켜졌을 때도 알림. 주말과 holidays.txt 날짜는 감시 안 함. 봇이 재시작돼도 상태를 DB에서 이어 감. `/feed` 로 현재 상태 확인

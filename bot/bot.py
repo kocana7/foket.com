@@ -19,6 +19,12 @@ from telegram import (InlineKeyboardButton as B, InlineKeyboardMarkup as KM, Key
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes,
                           MessageHandler, filters)
 
+try:
+    import c2      # Collective2 신호 기록 (C2_API_KEY · C2_STRATEGY_ID 가 있을 때만 동작)
+except Exception as _e:   # 모듈 문제로 봇 전체가 멈추지 않게
+    c2 = None
+    logging.getLogger("foket").warning("c2 module not loaded: %s", _e)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 KST = ZoneInfo("Asia/Seoul")
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
@@ -145,6 +151,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
         CREATE TABLE IF NOT EXISTS relay(admin_msg_id INTEGER PRIMARY KEY, tg_id INTEGER);
         CREATE TABLE IF NOT EXISTS pos_log(at TEXT, src TEXT, code TEXT, name TEXT, pos TEXT);
+        CREATE TABLE IF NOT EXISTS c2_log(at TEXT, code TEXT, text TEXT, ok INTEGER, detail TEXT);   -- ok 1 성공, 0 실패, -1 보낼 것 없음
         CREATE TABLE IF NOT EXISTS pnl_day(day TEXT, code TEXT, name TEXT, daily INTEGER,
           pnl REAL, pnl_text TEXT, min_total REAL, min_sheet REAL, min_text TEXT, cur TEXT, last_at TEXT, src TEXT,
           PRIMARY KEY(day, code));        -- 거래일별 종목 청산손익(I열)과 장중 최저(J열, 없으면 I+G 최저로 계산). 실적 기록 자동화용
@@ -1369,7 +1376,105 @@ async def http_signal(request):
         await alert_admin(app, f"sig:{code}:{text}", "방금 나간 신호에 문제가 있습니다.\n- " + "\n- ".join(probs)
                           + f"\n\n신호 내용: {text}", once_per_day=False)
     n = await broadcast_signal(app, code, text)
+    c2_schedule(app, code, text)       # 회원에게 보낸 뒤 C2에도 (실패해도 회원 신호와 무관)
     return web.json_response({"ok": True, "sent": n})
+
+
+# ---------------------------------------------------------------- Collective2 기록 (bot/c2.py)
+C2_LOCK = asyncio.Lock()   # 같은 종목 신호가 연달아 와도 순서대로 처리
+C2_TASKS = set()
+
+
+def c2_on():
+    return bool(c2 and c2.enabled() and kget("c2_off", "") != "1")
+
+
+def c2_schedule(app, code, text):
+    if not c2_on():
+        return
+    try:
+        task = asyncio.get_running_loop().create_task(c2_forward(app, code, text))
+        C2_TASKS.add(task)
+        task.add_done_callback(C2_TASKS.discard)
+    except Exception as e:
+        log.warning("c2 schedule failed: %s", e)
+
+
+async def c2_forward(app, code, text):
+    async with C2_LOCK:
+        try:
+            ok, detail = await c2.forward(code, text)
+        except Exception as e:
+            ok, detail = False, str(e)[:500]
+        try:
+            with db() as c:
+                c.execute("INSERT INTO c2_log VALUES(?,?,?,?,?)", (dt.datetime.now(KST).isoformat(timespec="seconds"),
+                          code, text, -1 if ok is None else int(bool(ok)), detail))
+                c.execute("DELETE FROM c2_log WHERE at < ?", ((dt.datetime.now(KST) - dt.timedelta(days=90)).isoformat(),))
+        except Exception as e:
+            log.warning("c2 log failed: %s", e)
+        log.info("c2 %s %s: %s", code, ok, detail)
+        if ok is False:
+            await alert_admin(app, f"c2:{code}:{text}", "Collective2 기록 실패 (회원 신호는 정상 발송됨)\n"
+                              f"신호: {text}\n이유: {detail}\n\nC2 웹 화면에서 같은 주문을 직접 넣거나 /c2 로 상태를 확인해 주세요.",
+                              once_per_day=False)
+
+
+def c2_summary_line():
+    if not c2 or not c2.enabled():
+        return ""
+    since = (dt.datetime.now(KST) - dt.timedelta(days=1)).isoformat(timespec="seconds")
+    with db() as c:
+        cnt = dict(c.execute("SELECT ok, COUNT(*) FROM c2_log WHERE at >= ? GROUP BY ok", (since,)).fetchall())
+    off = " (지금 꺼 둠: /c2 on)" if kget("c2_off", "") == "1" else ""
+    return f"Collective2 기록 (24시간): 성공 {cnt.get(1, 0)} · 실패 {cnt.get(0, 0)} · 주문 없음 {cnt.get(-1, 0)}{off}"
+
+
+async def cmd_c2(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/c2 상태 · /c2 check (키 확인) · /c2 sym NQ (C2 심볼 찾기) · /c2 off|on"""
+    if not is_admin_id(update.effective_user.id):
+        return
+    args = update.message.text.split()[1:]
+    sub = args[0].lower() if args else ""
+    if not c2:
+        await update.message.reply_text("C2 모듈을 불러오지 못했습니다. 서버 기록을 확인해야 합니다.")
+        return
+    if sub in ("off", "on"):
+        kset("c2_off", "1" if sub == "off" else "")
+        await update.message.reply_text("C2 기록을 껐습니다. 회원 신호는 그대로 나갑니다." if sub == "off" else "C2 기록을 다시 켰습니다.")
+        return
+    if not c2.enabled():
+        await update.message.reply_text("C2 기록 꺼짐: GitHub Secrets 에 C2_API_KEY, C2_STRATEGY_ID 를 넣고 다시 배포하면 켜집니다.")
+        return
+    try:
+        if sub == "check":
+            d = await c2.strategy_details()
+            r = (d.get("Results") or [{}])[0]
+            await update.message.reply_text(f"C2 연결 정상 · 전략 {c2.strategy_id()} {r.get('StrategyName') or r.get('Name') or ''}".strip())
+            return
+        if sub == "sym" and len(args) > 1:
+            rows = await c2.search_symbols(args[1])
+            await update.message.reply_text("\n".join(rows) or "찾은 심볼이 없습니다.")
+            return
+    except Exception as e:
+        await update.message.reply_text(f"C2 응답 오류: {e}")
+        return
+    lines = [f"[Collective2] 전략 {c2.strategy_id()} · {'꺼 둠 (/c2 on)' if kget('c2_off', '') == '1' else '켜짐'}",
+             "보내는 종목: " + ", ".join(f"{k} {c2.c2_symbol(k)}" for k in sorted(c2.codes()))]
+    try:
+        pos = await c2.open_positions()
+        lines.append("C2 보유 포지션: " + (", ".join(f"{s} {q:+g}" for s, q in pos) or "없음"))
+    except Exception as e:
+        lines.append(f"C2 포지션 조회 실패: {e}")
+    with db() as c:
+        last = c.execute("SELECT at, code, ok, detail FROM c2_log ORDER BY at DESC LIMIT 5").fetchall()
+    if last:
+        mark = {1: "✅", 0: "❌", -1: "·"}
+        lines.append("최근 기록:")
+        lines += [f"{mark.get(r['ok'], '?')} {r['at'][5:16]} {r['code']} {r['detail']}" for r in last]
+    lines.append(c2_summary_line())
+    lines.append("명령: /c2 check · /c2 sym NQ · /c2 off · /c2 on")
+    await update.message.reply_text("\n".join(x for x in lines if x))
 
 
 async def http_health(request):
@@ -1420,6 +1525,11 @@ def summary():
              f"승인 대기 {cnt.get('trial_pending', 0)} · 입금 확인 대기 {cnt.get('pay_pending', 0)} · 만료 {cnt.get('expired', 0)}"]
     if soon:
         lines.append("만료 가까운 유료 회원: " + ", ".join(f"{r['name'] or r['username']}({r['paid_end']})" for r in soon))
+    try:
+        if c2_summary_line():
+            lines.append(c2_summary_line())
+    except Exception as e:
+        log.warning("c2 summary failed: %s", e)
     return "\n".join(lines)
 
 
@@ -2246,6 +2356,7 @@ async def main():
     app.add_handler(CommandHandler("memberview", cmd_memberview))
     app.add_handler(CommandHandler("kakao", cmd_kakao))
     app.add_handler(CommandHandler("feed", cmd_feed))
+    app.add_handler(CommandHandler("c2", cmd_c2))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.CONTACT, on_contact))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
