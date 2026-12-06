@@ -225,6 +225,28 @@ async def search_symbols(text):
     return out
 
 
+async def verify_symbols():
+    """주문 없이 확인: 보낼 종목마다 계산한 심볼이 C2 지원 심볼 검색에 나오는지. [(코드, 심볼, 결과)]"""
+    out = []
+    for code in sorted(codes()):
+        sym = c2_symbol(code)
+        try:
+            js = await _call("GET", "Strategies/GetSupportedSymbols", params={"SearchText": sym.lstrip("@")})
+            found = []
+            for it in js.get("Results") or []:
+                c = it.get("C2Symbol") or {}
+                found += [str(c.get(k) or "").upper() for k in ("FullSymbol", "Underlying")]
+            if sym.upper() in found:
+                out.append((code, sym, "OK"))
+            else:
+                near = sorted({f for f in found if f})[:4]
+                out.append((code, sym, "못 찾음" + (f" (검색 결과: {', '.join(near)})" if near else "")))
+        except Exception as e:
+            out.append((code, sym, f"조회 실패: {str(e)[:120]}"))
+        await asyncio.sleep(0.3)
+    return out
+
+
 async def forward(code, text):
     """신호 하나를 C2에 반영. 돌려줌: (보냈는지, 설명). 보낼 필요 없으면 (None, 이유)."""
     code = (code or "").upper()

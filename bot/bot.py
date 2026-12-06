@@ -1450,7 +1450,10 @@ async def cmd_c2(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if sub == "check":
             d = await c2.strategy_details()
             r = (d.get("Results") or [{}])[0]
-            await update.message.reply_text(f"C2 연결 정상 · 전략 {c2.strategy_id()} {r.get('StrategyName') or r.get('Name') or ''}".strip())
+            await update.message.reply_text(f"C2 연결 정상 · 전략 {c2.strategy_id()} {r.get('StrategyName') or r.get('Name') or ''}".strip()
+                                            + "\n종목 심볼 확인 중 (주문은 넣지 않음)…")
+            rows = await c2.verify_symbols()
+            await update.message.reply_text("\n".join(f"{'✅' if v == 'OK' else '⚠️'} {k} {s}: {v}" for k, s, v in rows))
             return
         if sub == "sym" and len(args) > 1:
             rows = await c2.search_symbols(args[1])
