@@ -887,6 +887,37 @@
     @media(max-width:1200px) { .sym30-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
     @media(max-width:560px) { .sym30-grid { grid-template-columns: 1fr } .sym30-grid .hpf-last { grid-template-columns: 1fr auto } .sym30-grid .hpf-last .pnl, .sym30-grid .hpf-last .min { text-align: right } .sym30-grid .hpf-last > * { order: 0 !important } }
     /* ── 부문별 대표 종목 카드 (수익율 현황) ── */
+    /* 수익율 현황: 데일리·셀렉트 종목 카드 */
+#best10Rows.sp{display:block}
+.sp-group{margin-bottom:26px}
+.sp-gt{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;font-size:16px;font-weight:800;color:var(--text-primary);margin:0 0 14px}
+.sp-gt small{font-size:12.5px;font-weight:400;color:var(--text-secondary)}
+.sp-tag{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.08em;padding:3px 8px;border-radius:6px}
+.sp-tag.d{background:rgba(0,208,132,.14);color:#00d084;border:1px solid rgba(0,208,132,.35)}
+.sp-tag.s{background:rgba(0,180,216,.14);color:#48cae4;border:1px solid rgba(0,180,216,.35)}
+.sp-grid{display:grid;gap:14px}.sp-grid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:980px){.sp-grid.c3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.sp-grid.c2,.sp-grid.c3{grid-template-columns:1fr}.sp-main b{font-size:26px}}
+.sp-card{background:var(--gradient-card);border:1px solid var(--border-color);border-radius:14px;padding:18px 18px 14px}
+.sp-card.d{border-color:rgba(0,208,132,.3);box-shadow:inset 0 2px 0 rgba(0,208,132,.5)}
+.sp-card.s{box-shadow:inset 0 2px 0 rgba(0,180,216,.45)}
+.sp-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.sp-name{font-size:17px;font-weight:800;color:var(--text-primary)}
+.sp-sub{font-size:12px;color:var(--text-muted);margin-top:3px}
+.sp-prev{text-align:right;font-size:11.5px;color:var(--text-secondary);white-space:nowrap}
+.sp-prev b{display:block;font-size:15px;margin-top:2px}
+.sp-main{margin:14px 0 12px}
+.sp-main span{display:block;font-size:12px;color:var(--text-secondary)}
+.sp-main b{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.sp-k6{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;padding:12px 0;border-top:1px solid var(--border-color)}
+.sp-k6 span{display:block;font-size:11px;color:var(--text-muted);white-space:nowrap}
+.sp-k6 b{font-size:14.5px;color:var(--text-primary);white-space:nowrap}
+.sp-k6 small{font-size:11px;color:var(--text-secondary);margin-left:1px}
+.sp-chart{width:100%;height:44px;display:block;margin-top:2px}
+.sp-cap{display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-top:4px}
+.sp-foot{font-size:11.5px;color:var(--text-muted);line-height:1.7}
+.sp .up{color:#00d084}.sp .dn{color:#ff4757}
+
     .best10-hd-r { display: flex; align-items: center; gap: 14px }
     .best10-more { font-size: 13px; font-weight: 600; color: var(--accent-blue); text-decoration: none; white-space: nowrap }
     .best10-more:hover { text-decoration: underline }
@@ -3792,6 +3823,89 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
       return Object.values(cats);
     }
 
+    /* 수익율 현황: 마지막 거래일에 나간 신호 구성 그대로 데일리(kind=live, 해외 1 + 코스피200) 카드와
+       셀렉트(그날 나머지 기록) 카드를 그린다. 종목마다 지표는 그 종목의 전체 과거 기록으로 계산한다.
+       수익률 = 손익 ÷ (증거금×3), 최대 손실 비율 = 최근 120거래일 하루 최대 손실 ÷ 증거금. 증거금은 margins.json. */
+    const SP_T = {
+      ko: { daily: '데일리 시그널', dailySub: '{d} 시스템이 엄선한 해외선물 1종목 + 코스피200', sel: '셀렉트 시그널', selSub: '{d} 셀렉트 {n}종목 · 월평균 수익률 순',
+        prev: '전일 {d} 결과', mr: '월평균 수익률', best: '최고 월 수익률', worst: '최대 손실 비율', pf: '손익비', win: '승률', sum: '누적 손익', days: '검증 거래일',
+        times: '배', day: '일', cap: '최근 30거래일 일별 수익률', since: '{m}부터', fut: '해외선물', kr: '국내선물',
+        foot: '종목마다 전체 과거 기록(1계약)으로 계산 · 수익률 = 손익 ÷ (증거금×3) · 최대 손실 비율 = 최근 120거래일 하루 최대 손실 ÷ 증거금 · 손익비 = 이긴 날 평균 ÷ 진 날 평균 · 과거 실적은 미래 수익을 보장하지 않습니다.' },
+      en: { daily: 'Daily Signal', dailySub: '{d} · 1 overseas futures pick + KOSPI 200', sel: 'Select Signal', selSub: '{d} · {n} Select symbols · by monthly return',
+        prev: '{d} result', mr: 'Avg. monthly return', best: 'Best month', worst: 'Max loss ratio', pf: 'Profit factor', win: 'Win rate', sum: 'Total P&L', days: 'Days tested',
+        times: 'x', day: '', cap: 'Daily return, last 30 trading days', since: 'since {m}', fut: 'Overseas futures', kr: 'Korean futures',
+        foot: 'Calculated per symbol from all past records (1 contract) · Return = P&L ÷ (margin×3) · Max loss ratio = largest one-day loss in the last 120 trading days ÷ margin · Profit factor = avg. win ÷ avg. loss · Past performance does not guarantee future results.' }
+    };
+    function renderSignalPerf(lists, mcfg) {
+      const host = document.getElementById('best10Rows');
+      if (!host) return false;
+      const lang = (typeof currentLang !== 'undefined' && currentLang) || 'ko', T = SP_T[lang] || SP_T.en, ko = lang === 'ko';
+      const mg = (mcfg && mcfg.margins) || {}, mk = (mcfg && mcfg.margins_krw) || {}, alias = { K200: 'KOSPI', KOSPI200: 'KOSPI' };
+      const rows = [], seen = {};
+      lists.forEach(function (d) {
+        if (!d) return;
+        let v = d.value !== undefined ? d.value : d;
+        if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
+        (Array.isArray(v) ? v : (v && Array.isArray(v.records) ? v.records : [])).forEach(function (r) {
+          const kind = String(r && r.kind || '').toLowerCase(); if (kind !== 'live' && kind !== 'system') return;
+          let sym = String(r.sym || '').toUpperCase(); sym = alias[sym] || sym;
+          const date = String(r.date || '').slice(0, 10), pnl = Number(r.pnl), krw = sym === 'KOSPI' || String(r.cur || '').toUpperCase() === 'KRW';
+          const margin = Number(krw ? mk[sym] : mg[sym]), key = date + '|' + sym;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isFinite(pnl) || !margin || seen[key]) return; seen[key] = 1;
+          rows.push({ date: date, sym: sym, name: String(r.name || ''), pnl: pnl, kind: kind, krw: krw, margin: margin, pct: pnl / (margin * 3) * 100 });
+        });
+      });
+      if (!rows.length) return false;
+      rows.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const fill = (s, o) => s.replace(/\{(\w)\}/g, (m, k) => o[k]);
+      const money = (n, krw) => (n = Math.round(n), window.FK_I18N) ? FK_I18N.money(n, krw ? 'KRW' : 'USD', lang) : ((n > 0 ? '+' : (n < 0 ? '-' : '')) + (krw ? '' : '$') + Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 }) + (krw ? '원' : ''));
+      const bigKrw = (n) => { if (!ko) return money(n, true); const a = Math.abs(n), g = n > 0 ? '+' : (n < 0 ? '-' : ''); return a >= 1e8 ? g + (a / 1e8).toFixed(1) + '억원' : g + Math.round(a / 1e4).toLocaleString('en-US') + '만원'; };
+      const pct = (n, sign) => (sign && n > 0 ? '+' : '') + n.toFixed(2) + '%';
+      const cls = (n) => n > 0 ? 'up' : (n < 0 ? 'dn' : '');
+      const avg = (a) => a.reduce(function (t, x) { return t + x; }, 0) / a.length;
+      function stats(list) {
+        const months = {}, wins = [], loss = []; let sum = 0;
+        list.forEach(function (r) { const m = r.date.slice(0, 7); months[m] = (months[m] || 0) + r.pct; sum += r.pnl; if (r.pnl > 0) wins.push(r.pct); else if (r.pnl < 0) loss.push(r.pct); });
+        const mv = Object.values(months), worst = Math.min.apply(null, list.slice(-120).map(function (r) { return r.pnl / r.margin * 100; }));
+        return { mr: avg(mv), best: Math.max.apply(null, mv), worst: worst < 0 ? worst : 0, pf: (wins.length && loss.length) ? avg(wins) / Math.abs(avg(loss)) : null,
+          win: wins.length / list.length * 100, sum: sum, days: list.length, since: list[0].date, recent: list.slice(-30) };
+      }
+      function spark(list, krw) {
+        const W = 300, H = 44, mid = H / 2, bw = W / 30, off = 30 - list.length; let max = 0;
+        list.forEach(function (r) { max = Math.max(max, Math.abs(r.pct)); });
+        let s = '<svg class="sp-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img"><line x1="0" x2="' + W + '" y1="' + mid + '" y2="' + mid + '" stroke="#1e2d4a"/>';
+        list.forEach(function (r, i) {
+          if (!max || !r.pct) return; const h = Math.max(1.5, Math.abs(r.pct) / max * (mid - 2));
+          s += '<rect x="' + ((i + off) * bw + 1).toFixed(1) + '" width="' + (bw - 2).toFixed(1) + '" y="' + (r.pct > 0 ? mid - h : mid).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1.5" fill="' + (r.pct > 0 ? '#00d084' : '#ff4757') + '"><title>' + r.date + '  ' + money(r.pnl, krw) + '</title></rect>';
+        });
+        return s + '</svg>';
+      }
+      const day = rows[rows.length - 1].date, today = rows.filter(function (r) { return r.date === day; });
+      function card(r, kind) {
+        const st = stats(rows.filter(function (x) { return x.sym === r.sym && x.date <= day; })), krw = r.krw;
+        const nm = window.FK_I18N ? FK_I18N.symName(r.sym, r.name, lang) : r.name;
+        const cell = (k, v, c) => '<div><span>' + k + '</span><b class="' + (c || '') + '">' + v + '</b></div>';
+        return { mr: st.mr, html: '<div class="sp-card ' + kind + '">' +
+          '<div class="sp-hd"><div><div class="sp-name">' + esc(ko ? (nm || r.sym) : r.sym) + '</div><div class="sp-sub">' + esc(ko ? r.sym : (nm || '')) + ' · ' + (krw ? T.kr : T.fut) + '</div></div>' +
+          '<div class="sp-prev"><span>' + fill(T.prev, { d: r.date.slice(5).replace('-', '/') }) + '</span><b class="' + cls(r.pnl) + '">' + money(r.pnl, krw) + '</b></div></div>' +
+          '<div class="sp-main"><span>' + T.mr + '</span><b class="' + cls(st.mr) + '">' + pct(st.mr, 1) + '</b></div>' +
+          '<div class="sp-k6">' + cell(T.best, pct(st.best, 1), cls(st.best)) + cell(T.worst, pct(st.worst), st.worst < 0 ? 'dn' : '') +
+            cell(T.pf, st.pf != null ? st.pf.toFixed(2) + '<small>' + T.times + '</small>' : '—') + cell(T.win, st.win.toFixed(1) + '%') +
+            cell(T.sum, krw ? bigKrw(st.sum) : money(st.sum, false), cls(st.sum)) + cell(T.days, st.days.toLocaleString('en-US') + (T.day ? '<small>' + T.day + '</small>' : '')) + '</div>' +
+          spark(st.recent, krw) + '<div class="sp-cap"><span>' + T.cap + '</span><span>' + fill(T.since, { m: st.since.slice(0, 7).replace('-', '.') }) + '</span></div></div>' };
+      }
+      const daily = today.filter(function (r) { return r.kind === 'live'; }).sort(function (a, b) { return a.krw - b.krw; }).map(function (r) { return card(r, 'd'); });
+      const sel = today.filter(function (r) { return r.kind !== 'live'; }).map(function (r) { return card(r, 's'); }).sort(function (a, b) { return b.mr - a.mr; });
+      const join = (a) => a.map(function (c) { return c.html; }).join('');
+      host.className = 'sp';
+      host.innerHTML =
+        (daily.length ? '<div class="sp-group"><div class="sp-gt"><i class="sp-tag d">DAILY</i>' + T.daily + ' <small>' + fill(T.dailySub, { d: day }) + '</small></div><div class="sp-grid c2">' + join(daily) + '</div></div>' : '') +
+        (sel.length ? '<div class="sp-group"><div class="sp-gt"><i class="sp-tag s">SELECT</i>' + T.sel + ' <small>' + fill(T.selSub, { d: day, n: sel.length }) + '</small></div><div class="sp-grid c' + Math.min(Math.max(sel.length, 2), 3) + '">' + join(sel) + '</div></div>' : '') +
+        '<div class="sp-foot">' + T.foot + '</div>';
+      return true;
+    }
+
     let _bestCache = null; /* 실적 기록으로 만든 종목 지표 (카드·30거래일 차트 공용) */
     async function loadBest10() {
       const getJ = (u) => fetch(u, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -3800,7 +3914,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
       ]);
       const best = buildBestFromRecords([rec, rec2], markets || [], mcfg);
       _bestCache = best;
-      renderBest10(best.length ? JSON.stringify(best) : null);
+      if (!renderSignalPerf([rec, rec2], mcfg)) renderBest10(best.length ? JSON.stringify(best) : null);
       renderProfitCharts(best);
     }
 
