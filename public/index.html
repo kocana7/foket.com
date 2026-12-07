@@ -4202,6 +4202,12 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
       return {date:d,sym:sym,name:String(r.name||''),pnl:p,minPnl:isFinite(mp)?mp:null,cur:cur,kind:kd,mk:(cur==='KRW'||sym==='KOSPI'||sym==='K200')?'k200':'fut',
         key:[d,sym,r.side||'',r.entry==null?'':r.entry,r.exit==null?'':r.exit,kd].join('|')};
     }
+    /* 카드에는 그날의 데일리 시그널 종목만 보인다. 2026-11-19부터 기록에는 데일리(kind=live)와
+       셀렉트(kind=system)가 함께 있으므로, live가 있는 날은 live만 남긴다. live가 없는 날(신호 발송 전)은 그대로 둔다. */
+    function daily(rows){
+      var hasLive={};rows.forEach(function(r){if(r.kind==='live')hasLive[r.date]=1;});
+      return rows.filter(function(r){return r.kind==='live'||!hasLive[r.date];});
+    }
     function inPeriod(rows){
       if(!rows.length)return rows;
       var last=rows[rows.length-1].date;
@@ -4254,7 +4260,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
       PERIODS.forEach(function(p){var b=el('button','hpf-chip'+(p===period?' on':''),t[p]);b.type='button';b.setAttribute('aria-pressed',p===period?'true':'false');
         b.addEventListener('click',function(){period=p;render();});ch.appendChild(b);});
       var g=document.getElementById('hpfGrid');g.textContent='';
-      ['fut','k200'].forEach(function(mk){g.appendChild(card(mk,CUR.filter(function(r){return r.mk===mk;}),t));});
+      ['fut','k200'].forEach(function(mk){g.appendChild(card(mk,daily(CUR.filter(function(r){return r.mk===mk;})),t));});
     }
     function getJSON(u){return fetch(u,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});}
     var API=(location.protocol!=='file:')?location.origin+'/api':'http://localhost:3000/api';
