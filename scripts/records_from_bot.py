@@ -49,6 +49,8 @@ def candidates(d):
         if mn is None:
             mn = r.get("min_total")               # J열이 안 왔으면 청산+평가손익 최저로 대신
         mn = min(mn, 0.0) if mn is not None else None
+        if pnl == 0 and not mn:                   # 손익·장중 최저가 모두 0이면 실제 거래가 없던 줄 (Sean 12-08)
+            continue
         if cur == "KRW":                          # 원화는 천 원 단위 (기존 기록과 같게)
             pnl = round(pnl / 1000) * 1000
             mn = round(mn / 1000) * 1000 if mn is not None else None
