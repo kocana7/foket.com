@@ -3813,14 +3813,14 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
        셀렉트(그날 나머지 기록) 카드를 그린다. 종목마다 지표는 그 종목의 전체 과거 기록으로 계산한다.
        수익률 = 손익 ÷ (증거금×3), 최대 손실 비율 = 최근 120거래일 하루 최대 손실 ÷ 증거금. 증거금은 margins.json. */
     const SP_T = {
-      ko: { daily: '데일리 시그널', dailySub: '{d} 시스템이 엄선한 해외선물 1종목 + 코스피200', sel: '셀렉트 시그널', selSub: '{d} 셀렉트 {n}종목 · 월평균 수익률 순',
-        prev: '전일 {d} 결과', mr: '월평균 수익률', best: '최고 월 수익률', worst: '최대 손실 비율', pf: '손익비', win: '승률', sum: '누적 손익', days: '검증 거래일',
+      ko: { daily: '데일리 시그널', dailySub: '{d} 시스템이 엄선한 해외선물 1종목 + 코스피200', sel: '셀렉트 시그널', selSub: '{d} 셀렉트 {n}종목 · 월 환산 수익률 순',
+        prev: '전일 {d} 결과', mr: '월 환산 수익률', best: '하루 평균 손익', worst: '최대 손실 비율', pf: '손익비', win: '승률', sum: '누적 손익', days: '검증 거래일',
         times: '배', day: '일', cap: '최근 30거래일 일별 수익률', since: '{m}부터', fut: '해외선물', kr: '국내선물',
-        foot: '종목마다 전체 과거 기록(1계약)으로 계산 · 수익률 = 손익 ÷ (증거금×3) · 최대 손실 비율 = 최근 120거래일 하루 최대 손실 ÷ 증거금 · 손익비 = 이긴 날 평균 ÷ 진 날 평균 · 과거 실적은 미래 수익을 보장하지 않습니다.' },
-      en: { daily: 'Daily Signal', dailySub: '{d} · 1 overseas futures pick + KOSPI 200', sel: 'Select Signal', selSub: '{d} · {n} Select symbols · by monthly return',
-        prev: '{d} result', mr: 'Avg. monthly return', best: 'Best month', worst: 'Max loss ratio', pf: 'Profit factor', win: 'Win rate', sum: 'Total P&L', days: 'Days tested',
+        foot: '종목마다 전체 과거 기록(1계약)으로 계산 · 월 환산 수익률 = 하루 평균 손익 × 21거래일 ÷ (증거금×3) · 최대 손실 비율 = 최근 120거래일 하루 최대 손실 ÷ 증거금 · 손익비 = 이긴 날 평균 ÷ 진 날 평균 · 과거 실적은 미래 수익을 보장하지 않습니다.' },
+      en: { daily: 'Daily Signal', dailySub: '{d} · 1 overseas futures pick + KOSPI 200', sel: 'Select Signal', selSub: '{d} · {n} Select symbols · by monthly equivalent return',
+        prev: '{d} result', mr: 'Monthly equivalent return', best: 'Avg. daily P&L', worst: 'Max loss ratio', pf: 'Profit factor', win: 'Win rate', sum: 'Total P&L', days: 'Days tested',
         times: 'x', day: '', cap: 'Daily return, last 30 trading days', since: 'since {m}', fut: 'Overseas futures', kr: 'Korean futures',
-        foot: 'Calculated per symbol from all past records (1 contract) · Return = P&L ÷ (margin×3) · Max loss ratio = largest one-day loss in the last 120 trading days ÷ margin · Profit factor = avg. win ÷ avg. loss · Past performance does not guarantee future results.' }
+        foot: 'Calculated per symbol from all past records (1 contract) · Monthly equivalent return = avg. daily P&L × 21 trading days ÷ (margin×3) · Max loss ratio = largest one-day loss in the last 120 trading days ÷ margin · Profit factor = avg. win ÷ avg. loss · Past performance does not guarantee future results.' }
     };
     function renderSignalPerf(lists, mcfg) {
       const host = document.getElementById('best10Rows');
@@ -3854,7 +3854,8 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         const months = {}, wins = [], loss = []; let sum = 0;
         list.forEach(function (r) { const m = r.date.slice(0, 7); months[m] = (months[m] || 0) + r.pct; sum += r.pnl; if (r.pnl > 0) wins.push(r.pct); else if (r.pnl < 0) loss.push(r.pct); });
         const mv = Object.values(months), worst = Math.min.apply(null, list.slice(-120).map(function (r) { return r.pnl / r.margin * 100; }));
-        return { mr: avg(mv), best: Math.max.apply(null, mv), worst: worst < 0 ? worst : 0, pf: (wins.length && loss.length) ? avg(wins) / Math.abs(avg(loss)) : null,
+        /* 월 환산 수익률 = 하루 평균 수익률 × 21거래일. 해외 종목은 데일리로 뽑힌 날만 기록이 있어 달마다 합하면 작게 나온다 */
+        return { mr: avg(list.map(function (r) { return r.pct; })) * 21, avgPnl: sum / list.length, worst: worst < 0 ? worst : 0, pf: (wins.length && loss.length) ? avg(wins) / Math.abs(avg(loss)) : null,
           win: wins.length / list.length * 100, sum: sum, days: list.length, since: list[0].date, recent: list.slice(-30) };
       }
       function spark(list, krw) {
@@ -3876,7 +3877,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
           '<div class="sp-hd"><div><div class="sp-name">' + esc(ko ? (nm || r.sym) : r.sym) + '</div><div class="sp-sub">' + esc(ko ? r.sym : (nm || '')) + ' · ' + (krw ? T.kr : T.fut) + '</div></div>' +
           '<div class="sp-prev"><span>' + fill(T.prev, { d: r.date.slice(5).replace('-', '/') }) + '</span><b class="' + cls(r.pnl) + '">' + money(r.pnl, krw) + '</b></div></div>' +
           '<div class="sp-main"><span>' + T.mr + '</span><b class="' + cls(st.mr) + '">' + pct(st.mr, 1) + '</b></div>' +
-          '<div class="sp-k6">' + cell(T.best, pct(st.best, 1), cls(st.best)) + cell(T.worst, pct(st.worst), st.worst < 0 ? 'dn' : '') +
+          '<div class="sp-k6">' + cell(T.best, krw ? bigKrw(st.avgPnl) : money(st.avgPnl, false), cls(st.avgPnl)) + cell(T.worst, pct(st.worst), st.worst < 0 ? 'dn' : '') +
             cell(T.pf, st.pf != null ? st.pf.toFixed(2) + '<small>' + T.times + '</small>' : '—') + cell(T.win, st.win.toFixed(1) + '%') +
             cell(T.sum, krw ? bigKrw(st.sum) : money(st.sum, false), cls(st.sum)) + cell(T.days, st.days.toLocaleString('en-US') + (T.day ? '<small>' + T.day + '</small>' : '')) + '</div>' +
           spark(st.recent, krw) + '<div class="sp-cap"><span>' + T.cap + '</span><span>' + fill(T.since, { m: st.since.slice(0, 7).replace('-', '.') }) + '</span></div></div>' };
