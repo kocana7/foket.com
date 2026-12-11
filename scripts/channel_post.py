@@ -108,7 +108,20 @@ def build(date, rows):
             "",
             "※ 신호 기준 1계약 결과이며 투자 참고용 정보입니다. 과거 결과가 미래 수익을 보장하지 않으며, 거래 책임은 이용자 본인에게 있습니다.",
             "※ Signal-based results per 1 contract, for reference only. Past results do not guarantee future returns; trading decisions are your own responsibility."]
+    out += ["", tags(rows)]   # 해시태그 (Sean 12-11: 나가는 글에 전부)
     return "\n".join(out)
+
+
+TAG_KO = {"NQ": "#나스닥선물", "ES": "#SP500선물", "GC": "#금선물", "CL": "#원유선물", "SI": "#은선물",
+          "KOSPI": "#코스피200", "K200": "#코스피200", "6E": "#유로선물", "6B": "#파운드선물", "6J": "#엔선물"}
+TAG_EN = {"NQ": "#nasdaq", "ES": "#sp500", "GC": "#gold", "CL": "#crudeoil", "SI": "#silver", "6E": "#forex", "6B": "#forex", "6J": "#forex"}
+
+
+def tags(rows):
+    syms = [r["sym"] for r in rows]
+    ko = list(dict.fromkeys(TAG_KO[s] for s in syms if s in TAG_KO))[:2]
+    en = list(dict.fromkeys(TAG_EN[s] for s in syms if s in TAG_EN))[:2]
+    return " ".join(["#해외선물", "#주식", "#주식선물", "#etf", *ko, "#futures", "#tradingsignals", *en, "#포켓닷컴", "#foket"])
 
 
 def main():
