@@ -269,6 +269,45 @@ def monthly_text(d, records):
     return "\n".join(out + footer())
 
 
+# ---------------------------------------------------------------- 해시태그 (Sean 12-11: 나가는 글에 전부)
+# 오픈채팅·텔레그램 채널·SNS(스레드·페이스북) 글 끝에 붙임. 종목이 있으면 종목 태그도 넣음.
+# project-files marketing/sns/hashtags.py 의 한국어 페이스북 세트와 같은 기준 (8개 이내).
+TAGS = ["#해외선물", "#주식", "#주식선물", "#etf"]
+TAG_BRAND = ["#포켓닷컴", "#foket"]
+SYM_TAGS = {"NQ": "#나스닥선물", "ES": "#SP500선물", "GC": "#금선물", "CL": "#원유선물", "SI": "#은선물", "SIL": "#은선물",
+            "KOSPI": "#코스피200", "K200": "#코스피200", "6E": "#유로선물", "6B": "#파운드선물", "6J": "#엔선물",
+            "YM": "#다우선물", "RTY": "#러셀선물", "NG": "#천연가스선물", "HG": "#구리선물"}
+
+
+def tag_line(syms=()):
+    spec = []
+    for s in syms or ():
+        t = SYM_TAGS.get(s)
+        if t and t not in spec:
+            spec.append(t)
+    return " ".join(TAGS + (spec[:2] or ["#자동매매", "#시스템트레이딩"]) + TAG_BRAND)
+
+
+def with_tags(text, syms=()):
+    if not text or TAGS[0] in text:
+        return text
+    return text.rstrip() + "\n\n" + tag_line(syms)
+
+
+def _tagged(fn, syms_of=None):
+    def wrap(*a, **k):
+        return with_tags(fn(*a, **k), syms_of(*a) if syms_of else ())
+    wrap.__name__, wrap.__doc__ = fn.__name__, fn.__doc__
+    return wrap
+
+
+morning_text = _tagged(morning_text, lambda date, rows: [r.get("sym") for r in sort_rows(rows)[0]])
+noon_text = _tagged(noon_text)
+evening_text = _tagged(evening_text)
+weekly_text = _tagged(weekly_text)
+monthly_text = _tagged(monthly_text)
+
+
 # ---------------------------------------------------------------- 다른 곳에 올릴 때 (텔레그램 채널 · SNS)
 def adapt(text, where):
     """오픈채팅용 글을 텔레그램 채널(where='channel')·SNS(where='sns')용으로 바꿈.
@@ -318,7 +357,7 @@ def setup_texts():
     return [
         ("첫 인사말 (Sean 12/2 요청)", GREETING),
         ("방 이름", "포켓 시그널 | 해외선물·코스피200 매일 손익 공개"),
-        ("해시태그", "해외선물, 코스피200, 시스템트레이딩, 자동매매, 나스닥선물"),
+        ("해시태그 (방 설정, 최대 5개)", "해외선물, 주식, 주식선물, etf, 코스피200"),
         ("방 소개", f"\"{SLOGAN}\"\n포켓 자동 시스템의 신호 결과를 매일 아침 손실까지 그대로 공개합니다.\n"
                    f"무료 체험 10거래일 · 1:1 상담: 텔레그램 포켓 봇"),
         ("공지 (고정)", "📌 포켓 시그널 오픈채팅방 안내\n\n"
