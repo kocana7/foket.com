@@ -14,6 +14,8 @@ if [ ! -x $DIR/venv/bin/python ]; then
   python3 -m venv $DIR/venv
 fi
 $DIR/venv/bin/pip install -q -r $DIR/requirements.txt
+# 카페 결과 카드(cafe.py)용 한글 글꼴. 없으면 카드 없이 글만 보냄
+[ -f /usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc ] || apt-get install -y -q fonts-noto-cjk || true
 
 # 엑셀 비밀 키: 한 번 만들고 계속 유지
 [ -f $DIR/signal_key ] || (head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32 > $DIR/signal_key)

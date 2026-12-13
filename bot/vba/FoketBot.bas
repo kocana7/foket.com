@@ -39,6 +39,7 @@ Dim lastPos As Object      ' 종목코드 → 직전 포지션
 Dim candPos As Object      ' 종목코드 → 바뀌는 중인 새 포지션 (아직 확정 전)
 Dim candSince As Object    ' 종목코드 → 그 새 포지션이 처음 보인 시각
 Dim lastPush As Date
+Dim lastOk As Date         ' 봇이 표를 마지막으로 받은 시각 (엑셀 아래 상태 표시줄에 보임)
 Dim goodMethod As Long     ' 이 PC에서 되는 전송 방식 (처음 한 번 찾아서 기억)
 
 ' 엑셀 파일을 여러 개 동시에 켜도 각 파일이 자기 매크로만 부르도록 파일 이름을 붙임
@@ -49,6 +50,7 @@ End Function
 Public Sub StartFoketBot()
     StopFoketBot
     Set lastPos = Nothing
+    lastOk = 0
     lastPush = 0
     PushTable
 End Sub
@@ -56,6 +58,7 @@ End Sub
 Public Sub StopFoketBot()
     On Error Resume Next
     Application.OnTime nextRun, MyMacro("PushTable"), , False
+    Application.StatusBar = False
 End Sub
 
 ' 종목 이름 → 봇이 쓰는 코드. 새 종목을 넣으면 여기에 한 줄 추가
@@ -189,7 +192,13 @@ Public Sub PushTable()
     End If
     rows = BuildRows(ws, True, first)
     If (Now - lastPush) * 86400 >= PUSH_SECONDS - 1 Then
-        PostJson "/position", TableBody(rows)
+        If PostJson("/position", TableBody(rows)) Then
+            lastOk = Now
+            Application.StatusBar = "포켓 봇 [" & ThisWorkbook.Name & "] 전송 정상 " & Format(lastOk, "hh:nn:ss")
+        Else
+            Application.StatusBar = "포켓 봇 [" & ThisWorkbook.Name & "] 전송 실패! 마지막 성공 " & _
+                IIf(lastOk = 0, "없음", Format(lastOk, "hh:nn:ss")) & " (인터넷·봇 주소 확인)"
+        End If
         lastPush = Now
     End If
     nextRun = Now + TimeSerial(0, 0, CHECK_SECONDS)
@@ -304,18 +313,19 @@ Public Sub SendFoketSignal(ByVal code As String, ByVal text As String)
 End Sub
 
 
-Private Sub PostJson(ByVal path As String, ByVal body As String)
+' 보내고 봇이 200 으로 받았으면 True
+Private Function PostJson(ByVal path As String, ByVal body As String) As Boolean
     Dim i As Long, res As String
     On Error Resume Next
     If goodMethod > 0 Then
         res = TryPost(goodMethod, BOT_URL & path, body)
-        If Left(res, 2) <> "오류" Then Exit Sub
+        If Left(res, 2) <> "오류" Then PostJson = (Left(res, 3) = "200"): Exit Function
     End If
     For i = 1 To 3
         res = TryPost(i, BOT_URL & path, body)
-        If Left(res, 2) <> "오류" Then goodMethod = i: Exit Sub
+        If Left(res, 2) <> "오류" Then goodMethod = i: PostJson = (Left(res, 3) = "200"): Exit Function
     Next i
-End Sub
+End Function
 
 Private Function JsonEsc(ByVal s As String) As String
     s = Replace(s, "\", "\\")

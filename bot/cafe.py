@@ -7,8 +7,10 @@ Claude 와 봇은 네이버 카페(kocana · rof114)에 직접 올릴 수 없으
 - 토요일: 주간 결산 글
 - 숫자는 오픈채팅 글과 같은 기록(records.json, 승인된 실적)에서만 가져옴
 
-표기 원칙: 1계약·신호 기준, 손실·장중 최저도 공개, 수익 보장·'누구나 번다'·'안전하다' 금지, 위험 고지 유지.
+표기 원칙: 1계약·신호 기준, 손실도 그대로 공개 (장중 최저는 싣지 않음: 텔레그램 결과 글과 같게, Sean 11-30), 수익 보장·'누구나 번다'·'안전하다' 금지, 위험 고지 유지.
 카페 편집기에 붙이면 표·마크다운이 깨지므로 줄글로만 씁니다.
+해시태그 (Sean 12-11 "나가는 글에는 전부"): 카페 태그 칸 10개 + 본문 맨 끝 한 줄 (marketing/hashtag-rules.md).
+결과 카드 이미지(1080×1080): Pillow 와 한글 글꼴이 있으면 만들어 본문 맨 위에 넣을 그림으로 함께 보냄 (없으면 글만).
 
   python3 cafe.py                 # 오늘 보낼 카페 글을 화면에 출력 (확인용)
   python3 cafe.py 2026-12-05      # 그날 기준으로 출력
@@ -25,15 +27,16 @@ CAFES = {
                "wtitle": "[주간 신호 결산] {a}~{b} · {n}거래일",
                "intro": ["안녕하세요, 포켓닷컴입니다.",
                          "{md} AI 자동 시스템이 낸 신호의 결과입니다. (신호 기준 1계약)",
-                         "좋은 날만 고르지 않고, 손실과 장중 최저까지 매일 똑같이 공개합니다."]},
+                         "좋은 날만 고르지 않고, 손실 난 날까지 매일 똑같이 공개합니다."]},
     "rof114": {"name": "rof114 카페 (회원 380)", "url": "https://cafe.naver.com/rof114", "src": "cafe",
                "title": "[포켓 시그널] {md} 결과 · {head}{k200}",
                "wtitle": "[포켓 주간 결산] {a}~{b} · {n}거래일 종목별 합계",
                "intro": ["{md} 포켓 자동 시스템의 신호 결과를 공유드립니다. (신호 기준 1계약)",
-                         "청산 결과와 함께 장중 최저 평가까지 그대로 기록합니다."]},
+                         "수익 난 날도 손실 난 날도 빠짐없이 기록합니다."]},
 }
 ORDER = ["kocana", "rof114"]     # 회원이 많은 kocana 를 먼저 보냄
-TAGS = "해외선물, 코스피200, 시스템트레이딩, 자동매매, 나스닥선물, 선물옵션, 포켓닷컴"
+TAGS = "해외선물, 주식, 주식선물, etf, 자동매매, 시스템트레이딩, 코스피200, 나스닥선물, 재테크, 포켓닷컴"   # 카페 태그 칸 10개
+HASHTAGS = " ".join("#" + t.strip() for t in TAGS.split(","))                                      # 본문 맨 끝
 DISCLAIMER = ("※ 신호 기준 1계약 결과이며 실제 계좌 손익과 다를 수 있습니다. 과거 결과가 미래 수익을 보장하지 않으며, "
               "선물·옵션은 원금 이상의 손실이 날 수 있습니다. 투자 판단과 그 결과의 책임은 본인에게 있습니다.")
 LINE = "━━━━━━━━━━━━━━━"
@@ -58,7 +61,9 @@ def _tail(cafe):
             f"▶ 텔레그램 채널: {k.CHANNEL_LINK}",
             f"▶ 카카오 오픈채팅: {k.OPENCHAT_LINK}",
             "",
-            DISCLAIMER]
+            DISCLAIMER,
+            "",
+            HASHTAGS]
 
 
 def _column(today, cafe):
@@ -88,19 +93,11 @@ def daily_post(day, rows, today=None, cafe="kocana"):
     for r in rows:
         tag = "데일리" if k.is_k200(r["sym"]) or r["sym"] == dsym else "셀렉트"
         cur = k.cur_of(r)
-        line = f"■ [{tag}] {k.name_of(r)}: 청산 {k.money(r['pnl'], cur)}"
-        if r.get("min_pnl") not in (None, "", 0, 0.0):
-            line += f" / 장중 최저 {k.money(r['min_pnl'], cur)}"
-        body.append(line)
+        body.append(f"■ [{tag}] {k.name_of(r)}: {k.money(r['pnl'], cur)}")
     body.append("")
     worst = min(rows, key=lambda r: float(r["pnl"]))
     if float(worst["pnl"]) < 0:
         body.append(f"· 오늘은 {k.name_of(worst)}에서 손실이 났습니다. 손실 난 날도 감추지 않고 그대로 올립니다.")
-    deep = [r for r in rows if float(r["pnl"]) > 0 and float(r.get("min_pnl") or 0) < -abs(float(r["pnl"])) * 0.8]
-    if deep:
-        r = deep[0]
-        body.append(f"· {k.name_of(r)}: 장중 {k.money(r['min_pnl'], k.cur_of(r))}까지 밀렸지만 규칙대로 보유해 "
-                    f"{k.money(r['pnl'], k.cur_of(r))}에 마감했습니다.")
     body += ["· 데일리 시그널: 매일 코스피200 선물 + 그날 엄격히 고른 해외선물 1종목",
              "· 셀렉트 시그널: 원하는 해외선물 1종목을 골라 받기",
              "· 진입과 청산은 사전에 정해진 알고리즘의 신호를 따릅니다."]
@@ -138,6 +135,104 @@ def build(today, records, day_rows=None, prev_day=None, cafe="kocana"):
     return daily_post(prev_day, rows, today, cafe) if rows else None
 
 
+# ---------------------------------------------------------------- 결과 카드 이미지 (본문 맨 위 · 카페 목록 썸네일)
+FONT_DIRS = ["/usr/share/fonts/opentype/noto", "/usr/share/fonts/noto-cjk", "/usr/share/fonts/truetype/noto"]
+
+
+def _font(size, bold=False):
+    from PIL import ImageFont
+    name = "NotoSansCJK-Bold.ttc" if bold else "NotoSansCJK-Regular.ttc"
+    for d in FONT_DIRS:
+        f = os.path.join(d, name)
+        if os.path.exists(f):
+            return ImageFont.truetype(f, size, index=1)      # 1 = KR
+    raise FileNotFoundError(name)
+
+
+def _short_money(v, cur):
+    """카드용: 원은 만원 단위 (+133.2만원), 달러는 그대로"""
+    v = float(v)
+    if cur != "KRW":
+        return k.money(v, cur)
+    sign = "+" if v > 0 else ("-" if v < 0 else "")
+    m = abs(v) / 10000
+    return f"{sign}{m:,.1f}만원".replace(".0만원", "만원")
+
+
+def card_png(title, sub, items, path):
+    """items: [(라벨, 금액문자열, 손익부호)] → 1080×1080 PNG 저장. 실패하면 None (글만 보냄)"""
+    try:
+        from PIL import Image, ImageDraw
+        W = H = 1080
+        img = Image.new("RGB", (W, H), (10, 14, 26))
+        d = ImageDraw.Draw(img)
+        for y in range(0, H, 48):                                   # 홈페이지 같은 옅은 격자
+            d.line([(0, y), (W, y)], fill=(14, 24, 40))
+        for x in range(0, W, 48):
+            d.line([(x, 0), (x, H)], fill=(14, 24, 40))
+        glow = Image.new("RGB", (W, H), (0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        for i in range(40, 0, -1):                                  # 오른쪽 위 하늘색 빛
+            gd.ellipse([W - 260 - i * 14, -320 - i * 14, W + 260 + i * 14, 200 + i * 14], fill=(0, int(3 + 1.6 * (40 - i)), int(5 + 2.1 * (40 - i))))
+        img = Image.blend(img, glow, 0.35)
+        d = ImageDraw.Draw(img)
+        cyan, t1, t2, t3 = (0, 180, 216), (232, 237, 245), (143, 163, 192), (86, 106, 133)
+        d.text((72, 70), "FOKET", font=_font(34, True), fill=t1)
+        d.text((72 + 128, 78), "·  매일 공개 신호 기록", font=_font(26), fill=t2)
+        d.text((72, 150), title, font=_font(68, True), fill=t1)
+        d.text((72, 246), sub, font=_font(28), fill=t2)
+        n = max(1, len(items))
+        top, bottom = 320, 860
+        gap = 16
+        h = min(140, (bottom - top - gap * (n - 1)) // n)
+        for i, (label, amount, sign) in enumerate(items):
+            y = top + i * (h + gap)
+            d.rounded_rectangle([72, y, W - 72, y + h], radius=22, fill=(19, 28, 49), outline=(30, 45, 74), width=2)
+            d.text((110, y + h // 2), label, font=_font(32 if h >= 110 else 28), fill=t2, anchor="lm")
+            col = (255, 90, 90) if sign > 0 else ((77, 158, 255) if sign < 0 else t2)
+            d.text((W - 110, y + h // 2), amount, font=_font(52 if h >= 110 else 42, True), fill=col, anchor="rm")
+        d.line([(72, 892), (W - 72, 892)], fill=(30, 45, 74), width=2)
+        d.text((72, 916), f"\"{k.SLOGAN}\"", font=_font(27, True), fill=cyan)
+        d.text((72, 968), "신호 기준 1계약 결과 · 과거 결과가 미래 수익을 보장하지 않으며, 선물·옵션은 원금 손실 위험이 큽니다.",
+               font=_font(19), fill=t3)
+        d.text((72, 998), "foket.com  ·  10거래일 무료 체험 t.me/foket_center_bot", font=_font(22), fill=t2)
+        img.save(path, "PNG", optimize=True)
+        return path
+    except Exception as e:                                          # Pillow·글꼴이 없으면 글만
+        print("cafe card:", e)
+        return None
+
+
+def daily_card(day, rows, path):
+    rows, dsym = k.sort_rows(rows)
+    d = dt.date.fromisoformat(day)
+    items = []
+    for r in rows:
+        tag = "데일리" if k.is_k200(r["sym"]) or r["sym"] == dsym else "셀렉트"
+        p = float(r["pnl"])
+        items.append((f"[{tag}] {k.name_of(r)}", _short_money(p, k.cur_of(r)), (p > 0) - (p < 0)))
+    head = k.head_of([float(r["pnl"]) for r in rows]).replace(" ✅", "")
+    return card_png(f"{d.month}월 {d.day}일({k.WD[d.weekday()]})", f"AI 자동 시스템 신호 결과 · {head} · 손실일도 공개", items, path)
+
+
+def weekly_card(sat, records, path):
+    dates = k.week_dates(sat - dt.timedelta(days=1), records)
+    if not dates:
+        return None
+    a, b = dt.date.fromisoformat(dates[0]), dt.date.fromisoformat(dates[-1])
+    items = [(f"{name} (수익 {win}일·손실 {loss}일)", _short_money(s_, cur), (s_ > 0) - (s_ < 0))
+             for _, name, cur, s_, win, loss in k.totals(records, dates)]
+    return card_png(f"주간 결산 {a.month}/{a.day}~{b.month}/{b.day}", f"{len(dates)}거래일 · 종목별 신호 기준 1계약 합계", items, path)
+
+
+def build_card(today, records, path, day_rows=None, prev_day=None):
+    """그날 카페 글에 넣을 카드 (두 카페 공통 그림). 경로 또는 None"""
+    if today.weekday() == 5:
+        return weekly_card(today, records, path)
+    rows = day_rows if day_rows is not None else records.get(prev_day or "")
+    return daily_card(prev_day, rows, path) if rows else None
+
+
 if __name__ == "__main__":
     import sys
     here = os.path.dirname(os.path.abspath(__file__))
@@ -148,3 +243,5 @@ if __name__ == "__main__":
         p = build(d, recs, prev_day=prev, cafe=cafe)
         print(f"\n########## {CAFES[cafe]['name']} ##########")
         print("(올릴 글 없음)" if not p else f"===== 제목 =====\n{p[0]}\n\n===== 본문 =====\n{p[1]}\n\n===== 태그 =====\n{TAGS}")
+    if "--card" in sys.argv:
+        print("\n카드:", build_card(d, recs, sys.argv[sys.argv.index("--card") + 1], prev_day=prev))

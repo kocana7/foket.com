@@ -883,29 +883,154 @@ def signal_problems(code, text):
     return p
 
 
+# 감시 시간 = 우리가 거래하는 거래소 시간을 모두 덮는 구간 (KST)
+#   CME(골드·S&P500·나스닥·원유·실버 등): 시카고 17:00 ~ 다음 날 16:00 → 겨울 08:00~07:00, 여름(미국 서머타임) 07:00~06:00
+#   한국선물(코스피200): 주간 08:45~15:45, 야간 18:00~05:00 / 홍콩(HSI): 10:15~17:30, 야간 18:15~04:00
+#   → CME 세션이 나머지를 모두 덮으므로 CME 개장~마감을 기준으로 씀. 미국 서머타임은 자동 반영.
+CME_TZ = ZoneInfo("America/Chicago")
+CME_OPEN = dt.time(17, 0)      # 시카고 시각, 전날
+CME_CLOSE = dt.time(16, 0)     # 시카고 시각
+FEED_REMIND_MIN = int(os.environ.get("FEED_REMIND_MIN", "60"))   # 끊김이 이어지면 이 간격(분)으로 다시 알림
+FEED_FORGET_DAYS = 7           # 이 기간 표가 한 번도 안 온 엑셀 파일은 감시 목록에서 뺌 (주말 넘어 월요일 아침도 지켜보게)
+FEED_LOADED = False            # 봇 재시작 뒤 DB에서 엑셀 상태를 한 번 불러옴
+FEED_SAVED = {}                # 엑셀 파일 → DB에 마지막으로 저장한 시각 (1분에 한 번만 저장)
+FEED_REMINDED = {}             # 엑셀 파일 → 마지막 끊김 알림 시각
+
+
+def feed_session(now):
+    """지금 속한 거래 세션 (시작, 끝) KST. 거래 시간이 아니면 None.
+    세션 이름 = 시작하는 날(KST). 그날이 주말이거나 holidays.txt 에 있으면 감시 안 함."""
+    for d in (now.date(), now.date() - dt.timedelta(days=1)):
+        start = dt.datetime.combine(d - dt.timedelta(days=1), CME_OPEN, tzinfo=CME_TZ).astimezone(KST)
+        end = dt.datetime.combine(d, CME_CLOSE, tzinfo=CME_TZ).astimezone(KST)
+        if start <= now < end and is_trading(start.date()):
+            return start, end
+    return None
+
+
 def in_feed_hours(now):
-    """엑셀 표가 들어와야 하는 시간: 거래일 08:30 ~ 다음 날 05:30 (KST)."""
-    t = now.time()
-    if dt.time(5, 30) <= t < dt.time(8, 30):
-        return False
-    day = now.date() if t >= dt.time(8, 30) else now.date() - dt.timedelta(days=1)
-    return is_trading(day)
+    return feed_session(now) is not None
+
+
+def feed_window_start(now):
+    """지금 거래 시간이 시작된 시각."""
+    w = feed_session(now)
+    return w[0] if w else now
+
+
+def feed_load():
+    """봇이 다시 켜져도(배포·재시작) 엑셀 파일 목록과 끊김 상태를 이어서 지켜보게 DB에서 불러옴."""
+    global FEED_LOADED
+    if FEED_LOADED:
+        return
+    FEED_LOADED = True
+    try:
+        seen = json.loads(kget("feed_seen", "{}") or "{}")
+        for src, at in seen.items():
+            if src not in SRC_SEEN:
+                SRC_SEEN[src] = dt.datetime.fromisoformat(at)
+        for src in json.loads(kget("feed_down", "[]") or "[]"):
+            if src in SRC_SEEN:
+                SRC_DOWN.add(src)
+                FEED_REMINDED.setdefault(src, dt.datetime.now(KST))   # 재시작 직후 같은 끊김을 또 알리지 않게
+    except Exception as e:
+        log.warning("feed_load: %s", e)
+
+
+def feed_save(force=False):
+    now = dt.datetime.now(KST)
+    if not force and FEED_SAVED.get("_") and (now - FEED_SAVED["_"]).total_seconds() < 60:
+        return
+    FEED_SAVED["_"] = now
+    try:
+        kset("feed_seen", json.dumps({k: v.isoformat(timespec="seconds") for k, v in SRC_SEEN.items()}, ensure_ascii=False))
+        kset("feed_down", json.dumps(sorted(SRC_DOWN), ensure_ascii=False))
+    except Exception as e:
+        log.warning("feed_save: %s", e)
+
+
+async def feed_mark_seen(app, src, now_dt):
+    """엑셀 표가 들어올 때마다: 끊겼던 파일이면 복구 알림."""
+    feed_load()
+    if src in SRC_DOWN:
+        SRC_DOWN.discard(src)
+        FEED_REMINDED.pop(src, None)
+        last = SRC_SEEN.get(src)
+        mins = int((now_dt - last).total_seconds() / 60) if last else 0
+        ws = feed_window_start(now_dt)
+        if last and last < ws:     # 장 시작 전부터 꺼져 있었음: 장 시작부터 센 시간
+            mins = int((now_dt - ws).total_seconds() / 60)
+            note = f" (장 시작 {ws:%H:%M} 뒤 {mins}분 만에 들어옴)."
+        else:
+            note = f" (마지막 {last:%H:%M:%S} → 지금 {now_dt:%H:%M:%S}, 약 {mins}분 끊김)." if last else "."
+        await alert_admin(app, f"up:{src}:{now_dt:%H%M}", f"✅ 복구: 엑셀 '{src}' 표가 다시 들어옵니다" + note,
+                          once_per_day=False)
+        SRC_SEEN[src] = now_dt
+        feed_save(force=True)
+        return
+    SRC_SEEN[src] = now_dt
+    feed_save()
 
 
 async def feed_watch_job(ctx: ContextTypes.DEFAULT_TYPE):
-    """1분마다: 엑셀 파일별로 표가 끊겼는지 확인하고, 끊김·복구를 알림."""
+    """1분마다: 거래 시간에 엑셀 파일별로 표가 FEED_GAP_MIN분 넘게 안 들어오면 알림.
+    끊김은 한 번 알리고, 이어지면 FEED_REMIND_MIN분마다 다시 알림. 다시 들어오면 복구 알림(http_position)."""
+    feed_load()
     now = dt.datetime.now(KST)
+    changed = False
     for src, at in list(SRC_SEEN.items()):
-        gap = (now - at).total_seconds() / 60
-        if gap >= FEED_GAP_MIN and src not in SRC_DOWN and in_feed_hours(now):
-            SRC_DOWN.add(src)
-            await alert_admin(ctx.application, f"down:{src}:{at:%H%M}",
-                              f"엑셀 '{src}' 에서 {int(gap)}분째 표가 들어오지 않습니다 (마지막 {at:%H:%M:%S}). "
-                              "이 파일의 신호와 포지션 조회가 멈춰 있습니다. 엑셀과 StartFoketBot 을 확인해 주세요.",
-                              once_per_day=False)
-        if gap > 24 * 60:
+        if (now - at).days >= FEED_FORGET_DAYS:
             SRC_SEEN.pop(src, None)
             SRC_DOWN.discard(src)
+            FEED_REMINDED.pop(src, None)
+            changed = True
+            continue
+        if not in_feed_hours(now):
+            continue
+        since = max(at, feed_window_start(now))       # 장 시작 전 마지막 기록이면 장 시작부터 셈
+        gap = (now - since).total_seconds() / 60
+        if gap < FEED_GAP_MIN:
+            continue
+        last_alert = FEED_REMINDED.get(src)
+        if src in SRC_DOWN and last_alert and (now - last_alert).total_seconds() < FEED_REMIND_MIN * 60:
+            continue
+        first = src not in SRC_DOWN
+        SRC_DOWN.add(src)
+        FEED_REMINDED[src] = now
+        changed = True
+        if at < feed_window_start(now):
+            head = f"⚠️ 장이 열렸는데 엑셀 '{src}' 표가 아직 안 들어옵니다 (마지막 {at:%m-%d %H:%M})."
+        else:
+            head = f"⚠️ 엑셀 '{src}' 에서 {int((now - at).total_seconds() / 60)}분째 표가 들어오지 않습니다 (마지막 {at:%H:%M:%S})."
+        await alert_admin(ctx.application, f"down:{src}:{now:%m%d%H%M}",
+                          ("" if first else "[계속] ") + head +
+                          " 이 파일의 신호와 포지션 조회가 멈춰 있습니다. 엑셀과 StartFoketBot 을 확인해 주세요."
+                          + ("" if first else f" (복구될 때까지 {FEED_REMIND_MIN}분마다 알림)"),
+                          once_per_day=False)
+    if changed:
+        feed_save(force=True)
+
+
+def feed_status_text():
+    feed_load()
+    now = dt.datetime.now(KST)
+    if not SRC_SEEN:
+        return "엑셀 표가 아직 한 번도 들어오지 않았습니다. 엑셀에서 StartFoketBot 을 실행해 주세요."
+    lines = [f"엑셀 표 수신 상태 ({now:%m-%d %H:%M}, 거래 시간 {'중' if in_feed_hours(now) else '아님'})"]
+    for src, at in sorted(SRC_SEEN.items(), key=lambda x: x[1], reverse=True):
+        mins = int((now - at).total_seconds() / 60)
+        mark = "❌ 끊김" if src in SRC_DOWN else ("✅" if mins < FEED_GAP_MIN else "⏸")
+        lines.append(f"{mark} {src}: 마지막 {at:%m-%d %H:%M:%S} ({mins}분 전)")
+    w = feed_session(now)
+    lines.append((f"이번 거래 시간 {w[0]:%m-%d %H:%M} ~ {w[1]:%m-%d %H:%M}. " if w else "") +
+                 f"거래 시간(CME 개장~마감, 한국선물·홍콩 포함)에 {FEED_GAP_MIN}분 넘게 안 들어오면 알림, "
+                 f"이어지면 {FEED_REMIND_MIN}분마다 다시, 들어오면 복구 알림.")
+    return "\n".join(lines)
+
+
+async def cmd_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if is_admin_id(update.effective_user.id):
+        await update.message.reply_text(feed_status_text())
 
 
 async def broadcast_signal(app, code, text):
@@ -1128,7 +1253,10 @@ def record_pnl(c, cells, daily, now_dt, src):
     jtext = cells[8] if len(cells) > 8 else ""      # J열 장중 최저 (데일리 표시 Y 다음 칸)
     jmin = money_num(jtext, krw)
     day = trading_day_of(now_dt)
-    r = c.execute("SELECT min_total FROM pnl_day WHERE day=? AND code=?", (day, code)).fetchone()
+    r = c.execute("SELECT min_total, pnl, min_sheet, src FROM pnl_day WHERE day=? AND code=?", (day, code)).fetchone()
+    # 한 종목은 한 엑셀에서만 거래함. 그 엑셀이 잠시 멈춘 사이 다른 엑셀의 빈 줄($0)이 그날 값을 지우지 않게 (12/3 골드·S&P 0 사고)
+    if r is not None and src and r["src"] and r["src"] != src and not pnl and not jmin and (r["pnl"] or r["min_sheet"]):
+        return
     mn = total if r is None or r["min_total"] is None else min(r["min_total"], total)
     c.execute("INSERT OR REPLACE INTO pnl_day(day, code, name, daily, pnl, pnl_text, min_total, min_sheet, min_text, cur, last_at, src) "
               "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -1152,12 +1280,7 @@ async def http_position(request):
     src = str(d.get("src", ""))[:100]
     app = request.app["tg"]
     if src:
-        if src in SRC_DOWN:
-            SRC_DOWN.discard(src)
-            last = SRC_SEEN.get(src)
-            await alert_admin(app, f"up:{src}:{now_dt:%H%M}", f"엑셀 '{src}' 표가 다시 들어옵니다"
-                              + (f" (끊긴 시간 {last:%H:%M:%S} ~ {now_dt:%H:%M:%S})." if last else "."), once_per_day=False)
-        SRC_SEEN[src] = now_dt
+        await feed_mark_seen(app, src, now_dt)
     unknown = []
     n = 0
     # 데일리 표시는 두 엑셀 파일을 합쳐서 봄: 데일리 종목이 2번 파일에만 있어도, 포지션은 1번 파일 줄이 지켜져도 데일리로 남게
@@ -1622,10 +1745,10 @@ async def cmd_position(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(position_text(u, u["lang"] or "ko"))
 
 
-# ---------------------------------------------------------------- 실적 확인 (화~토 06:50)
+# ---------------------------------------------------------------- 실적 확인 (화~토 06:57)
 # 봇이 엑셀 표로 쌓은 그날 실적(pnl_day)을 Sean님께 보내 확인을 받고, [승인]을 누르면 GitHub 워크플로
 # Records auto 가 몇 분 안에 가져가 public/records.json 에 넣고 홈페이지·채널에 올림 (python bot.py export-approved).
-REC_TIME = os.environ.get("REC_TIME", "06:50")
+REC_TIME = os.environ.get("REC_TIME", "06:57")   # 마지막 청산(~06:50) 뒤, 거래일이 바뀌는 07:00 전
 
 
 def rec_approvers():
@@ -1665,7 +1788,7 @@ def rec_rows(day):
         rows = [dict(r) for r in c.execute("SELECT * FROM pnl_day WHERE day=? ORDER BY daily DESC, code", (day,))]
         traded = {r[0] for r in c.execute("SELECT code FROM pos_log WHERE at>=? AND at<?",
                                           (d0.isoformat(timespec="seconds"), (d0 + dt.timedelta(days=1)).isoformat(timespec="seconds")))}
-        fixes = rec_fixes(c, day)
+        fixes = {k: v for k, v in rec_fixes(c, day).items() if k in KNOWN_CODES}   # 모르는 코드(예: GO)는 빼기
     out = []
     for r in rows:
         low = r.get("min_sheet")
@@ -1703,6 +1826,10 @@ def rec_text(day, rows):
         for r in part:
             lines.append(f"• {r['name']}({r['code']}): {money_fmt(r['pnl'], r['cur'])} / {money_fmt(r['low'], r['cur'])}"
                          + (" ✏️" if r["fixed"] else ""))
+        lines.append("")
+    zero = [r["code"] for r in rows if not r["pnl"] and not r["low"] and not r["fixed"]]
+    if zero:
+        lines.append("⚠️ 거래했는데 0으로 잡힌 종목: " + ", ".join(zero) + " (엑셀이 멈췄던 시간이 있었을 수 있음. 엑셀 값 확인 후 /rec 로 고쳐 주세요)")
         lines.append("")
     with db() as c:
         open_pos = [(r["code"], json.loads(r["data"])) for r in c.execute("SELECT code, data FROM positions")]
@@ -1824,6 +1951,8 @@ async def cmd_rec(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             low = float(a[2].replace(",", "")) if len(a) > 2 else 0.0
         except Exception:
             return await update.message.reply_text("예: /rec NQ -7450 -8470  (종목코드 청산손익 장중최저, 코스피200은 원 단위)")
+        if code not in KNOWN_CODES:                  # 오타(예: GO) 가 실적에 새 종목으로 올라가지 않게
+            return await update.message.reply_text(f"모르는 종목코드입니다: {code}\n쓸 수 있는 코드: " + ", ".join(sorted(KNOWN_CODES)))
         with db() as c:
             c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (f"recfix:{day}:{code}", json.dumps([pnl, low])))
         if rec_state(day) in ("ok", "done"):        # 승인 뒤 고치면 다시 승인받음
@@ -1871,13 +2000,13 @@ def mark_done(day, note=""):
 import kakao  # noqa: E402
 
 KAKAO_TIMES = dict(x.split("=", 1) for x in os.environ.get(
-    "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=20:30,weekly=10:00,monthly=10:00").split(",") if "=" in x)
+    "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=09:20,weekly=10:00,monthly=10:00").split(",") if "=" in x)
 KAKAO_CHANNEL_SLOTS = [x for x in os.environ.get("KAKAO_CHANNEL_SLOTS", "noon,evening,weekly,monthly").split(",") if x]
-KAKAO_NO_CONFIRM = [x for x in os.environ.get("KAKAO_NO_CONFIRM", "evening").split(",") if x]
+KAKAO_NO_CONFIRM = [x for x in os.environ.get("KAKAO_NO_CONFIRM", "").split(",") if x]
 KAKAO_REMIND_MIN = int(os.environ.get("KAKAO_REMIND_MIN", "30"))
 KAKAO_RETRY_UNTIL = os.environ.get("KAKAO_RETRY_UNTIL", "11:00")    # 아침 결과: 실적 승인 전이면 이 시각까지 15분마다 다시 확인
 RECORDS_PATH = os.environ.get("RECORDS_PATH", "/var/www/foket/public/records.json")
-KAKAO_LABEL = {"morning": "☀️ 아침 결과", "noon": "💡 낮 한마디", "evening": "🌙 저녁 안내",
+KAKAO_LABEL = {"morning": "☀️ 아침 결과", "noon": "💡 낮 한마디", "evening": "☀️ 오전 안내",
                "weekly": "📊 주간 리포트", "monthly": "📅 월간 리포트", "setup": "📌 방 세팅"}
 
 
@@ -1996,7 +2125,7 @@ async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
                 if not kget(f"kakaowait:{kid}"):
                     kset(f"kakaowait:{kid}", "1")
                     await send_admins(ctx.bot, "🔔 오픈채팅 아침 결과: 전 거래일 실적이 아직 승인 전입니다. "
-                                               "06:50 실적 표에서 [승인 · 올리기]를 누르시면 15분 안에 올릴 글을 보내 드립니다.")
+                                               "06:57 실적 표에서 [승인 · 올리기]를 누르시면 15분 안에 올릴 글을 보내 드립니다.")
                 ctx.job_queue.run_once(kakao_job, 15 * 60, data=slot, name=f"kakao:{slot}:retry")
             else:
                 kset(f"kakao:{kid}", "skipped")
@@ -2010,7 +2139,7 @@ async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
         except Exception as e:
             log.warning("kakao channel post: %s", e)
             await send_admins(ctx.bot, f"텔레그램 채널 자동 게시 실패({KAKAO_LABEL.get(slot, slot)}): {e}")
-    if slot in KAKAO_NO_CONFIRM:     # 저녁 안내는 오픈채팅에 올리지 않으므로 확인 버튼·다시 알림 없음 (Sean 12/2)
+    if slot in KAKAO_NO_CONFIRM:     # 오픈채팅에 올리지 않는 글: 확인 버튼·다시 알림 없음 (기본 없음. 저녁 안내는 12/4에 09:20 오전 안내로 바뀜)
         kset(f"kakao:{kid}", "info")
         await kakao_send(ctx.bot, slot, text, kid, button=False)
         return
@@ -2056,7 +2185,7 @@ async def kakao_first_setup(ctx: ContextTypes.DEFAULT_TYPE):
         return
     kset("kakao_setup_sent", today_kst().isoformat())
     await send_admins(ctx.bot, "📌 오픈채팅방 알림을 시작합니다. 첫 인사말과 방 세팅 문구를 보내 드립니다.\n"
-                               "앞으로 거래일 08:20 · 12:30 · 20:30, 토요일 10:00, 매월 1일 10:00에 올릴 글이 옵니다. 명령: /kakao")
+                               "앞으로 거래일 08:20 · 09:20 · 12:30, 토요일 10:00, 매월 1일 10:00에 올릴 글이 옵니다. 명령: /kakao")
     for title, text in kakao.setup_texts():
         await kakao_send(ctx.bot, "setup", text, "", button=False, title=f"방 세팅 · {title}")
 
@@ -2113,28 +2242,44 @@ def cafe_build(today, force=False):
     recs = kakao_records()
     if today.weekday() == 5:
         out = {c: cafe.weekly_post(today, recs, c) for c in cafe.ORDER}
-        return ({c: p for c, p in out.items() if p} or None), "empty"
+        posts = {c: p for c, p in out.items() if p} or None
+        if posts:
+            posts["_card"] = cafe.build_card(today, recs, cafe_card_path(today))
+        return posts, "empty"
     if not (is_trading(today) or force):
         return None, "skip"
     day = prev_trading(today).isoformat()
     rows = kakao_day_rows(day, recs)
     if not rows:
         return None, "pending"
-    return {c: cafe.daily_post(day, rows, today, c) for c in cafe.ORDER}, day
+    posts = {c: cafe.daily_post(day, rows, today, c) for c in cafe.ORDER}
+    posts["_card"] = cafe.build_card(today, recs, cafe_card_path(today), day_rows=rows, prev_day=day)
+    return posts, day
+
+
+def cafe_card_path(today):
+    d = os.path.join(HERE, "cafe_cards")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, f"{today:%Y%m%d}.png")
 
 
 async def cafe_send(bot, posts, kid):
+    card = posts.get("_card")
     for c in cafe.ORDER:
         if c not in posts:
             continue
         title, body = posts[c]
         info = cafe.CAFES[c]
         await send_admins(bot, f"🔔 네이버 카페 · {info['name']}에 올릴 글\n{info['url']}\n"
-                               f"아래 [제목] [본문]을 각각 길게 눌러 복사 → 카페 글쓰기에 붙여 넣기 → [올렸어요 ✅]\n태그: {cafe.TAGS}")
+                               + ("아래 그림을 저장해 본문 맨 위에 넣고, " if card else "아래 ")
+                               + f"[제목] [본문]을 각각 길게 눌러 복사 → 카페 글쓰기에 붙여 넣기 → [올렸어요 ✅]\n태그 칸(10개): {cafe.TAGS}")
         sent = []
         markup = KM([[B("올렸어요 ✅", callback_data=f"adm:kakao_ok:{kid}{c}")]])
         for uid in admin_ids():
             try:
+                if card:
+                    with open(card, "rb") as f:
+                        await bot.send_document(uid, f, filename=f"foket-{c}-{os.path.basename(card)}")   # 원본 화질로 저장되게 파일로
                 await bot.send_message(uid, title)
                 m = await bot.send_message(uid, body, reply_markup=markup, disable_web_page_preview=True)
                 sent.append([m.chat_id, m.message_id])
@@ -2249,6 +2394,7 @@ async def main():
     app.add_handler(CommandHandler("rec", cmd_rec))
     app.add_handler(CommandHandler("memberview", cmd_memberview))
     app.add_handler(CommandHandler("kakao", cmd_kakao))
+    app.add_handler(CommandHandler("feed", cmd_feed))
     app.add_handler(CommandHandler("cafe", cmd_cafe))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.CONTACT, on_contact))
@@ -2257,7 +2403,7 @@ async def main():
     rh, rm = (int(x) for x in REC_TIME.split(":"))
     app.job_queue.run_daily(rec_job, time=dt.time(rh, rm, tzinfo=KST))
     app.job_queue.run_repeating(feed_watch_job, interval=60, first=120)
-    for slot, hm in KAKAO_TIMES.items():           # 오픈채팅에 올릴 글을 Sean님께 (08:20 · 12:30 · 20:30 · 토 주간 · 1일 월간)
+    for slot, hm in KAKAO_TIMES.items():           # 오픈채팅에 올릴 글을 Sean님께 (08:20 아침 결과 · 09:20 오전 안내 · 12:30 낮 · 토 주간 · 1일 월간)
         h, m = (int(x) for x in hm.split(":"))
         app.job_queue.run_daily(kakao_job, time=dt.time(h, m, tzinfo=KST), data=slot, name=f"kakao:{slot}")
     CAFE_JQ["jq"] = app.job_queue

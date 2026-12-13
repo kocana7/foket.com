@@ -19,24 +19,26 @@
 8. 현재 포지션: 엑셀 → `POST /position` (표 전체) → 회원이 버튼이나 "포지션" 글을 보내면 자기 종목 줄만 보여 줌. 5분 넘게 갱신 없으면 경고
 9. 일반 질문은 AI가 회원 언어로 답변. 결제 문제·환불·제휴 등은 Sean님께 전달, Sean님이 그 메시지에 '답장'하면 회원에게 전달
 10. ROF 교육회원: 메뉴 "ROF 교육 신청" → 수강료 안내(300만원 / 해외 $2,000) → 희망 시작일·입금자명 → Sean님 [교육비 입금 확인] → 시작일부터 120거래일 데일리/셀렉트 신호 (EDU_DAYS, EDU_PRICE_KRW, EDU_PRICE_USD)
-11. 매일 07:00(KST) 기간 처리 + Sean님께 회원 현황 요약. Sean님 명령: /stats, /signal 내용, /signals(최근 발송 신호), /testsignal(Sean님께만 가상 신호), /position, /excel, /newkey, /notice 공지(미리보기 후 보내기 → 봇 이용자 전원 + /setnotice 로 등록한 단체방)
+11. 매일 07:00(KST) 기간 처리 + Sean님께 회원 현황 요약. Sean님 명령: /stats, /signal 내용, /signals(최근 발송 신호), /testsignal(Sean님께만 가상 신호), /position, /feed(엑셀 표 수신 상태), /excel, /newkey, /notice 공지(미리보기 후 보내기 → 봇 이용자 전원 + /setnotice 로 등록한 단체방)
 12. 공개 채널 결과 자동 게시: 실적 기록(public/records.json)이 main에 반영되면 워크플로 **Channel results** 가 그날 결과 글(`scripts/channel_post.py`)을 만들어 봇 `POST /channel` 로 넘기고, 봇이 공개 채널 @foketcenter(RESULT_CHANNEL)에 올립니다. 같은 날짜는 한 번만. 봇이 채널 관리자('메시지 게시' 권한)여야 하며, Sean님이 봇에 `/channeltest` 를 보내면 확인됩니다. 수동 실행은 Actions → Channel results → Run workflow (preview = Sean님께만 미리보기)
 
 13. **오픈채팅 알림** (`kakao.py`): 봇은 카카오톡에 올릴 수 없으므로, 오픈채팅방에 올릴 글을 정해진 시각에 관리자 계정(기존 관리자 + @kocana7)으로 보냅니다. 머리 알림 다음에 본문만 따로 오니 본문을 길게 눌러 복사 → 오픈채팅방에 붙여 넣고 [올렸어요 ✅]. 30분 안에 안 누르면 한 번 더 알림.
-   - 거래일 08:20 아침 결과(전 거래일, 홈페이지 기록 → 아직 반영 전이면 승인된 실적 표), 12:30 낮 한마디(요일별, 금요일은 이번 주 중간 요약), 20:30 저녁 체험 안내 · 토 10:00 주간 리포트(+ 오픈채팅 성과는 Sean님께만) · 매월 1일 10:00 월간 리포트
+   - 거래일 08:20 아침 결과(전 거래일, 홈페이지 기록 → 아직 반영 전이면 승인된 실적 표), 12:30 낮 한마디(요일별, 금요일은 이번 주 중간 요약), 09:20 오전 체험 안내(12/4 저녁 20:30에서 옮김, 명령은 /kakao evening 그대로) · 토 10:00 주간 리포트(+ 오픈채팅 성과는 Sean님께만) · 매월 1일 10:00 월간 리포트
    - 아침 결과는 실적 승인 전이면 11:00까지 15분마다 다시 확인. 시각은 `KAKAO_TIMES`, 기록 위치는 `RECORDS_PATH`(기본 /var/www/foket/public/records.json)
    - 글의 봇 링크는 `?start=kakao` → 오픈채팅에서 온 분을 따로 셈 (users.src)
-   - 낮 한마디·저녁 안내·주간·월간은 공개 채널 @foketcenter 에도 자동 게시 (`KAKAO_CHANNEL_SLOTS`, 링크 start=channel). 아침 결과는 Channel results 가 이미 올림
+   - 낮 한마디·오전 안내·주간·월간은 공개 채널 @foketcenter 에도 자동 게시 (`KAKAO_CHANNEL_SLOTS`, 링크 start=channel). 아침 결과는 Channel results 가 이미 올림
    - 스레드·페이스북 페이지 글 게시는 project-files `marketing/sns/text_post.py` (예약 작업 12:31·20:31)가 이 파일의 글을 가져다 씀
    - 처음 배포 때 한 번 첫 인사말·방 이름·소개·공지·환영 메시지 문구를 보냄
    - 명령: /kakao (도움말), /kakao setup, /kakao morning|noon|evening|weekly|monthly (지금 받기), /kakao 52 (방 인원 기록), /kakao stats, /kakao off|on
    - 미리 보기: `python3 bot/kakao.py 2026-12-05`
-   - 저녁 안내는 오픈채팅에 올리지 않으므로 확인 버튼·다시 알림 없이 참고용으로만 옴 (`KAKAO_NO_CONFIRM`, 기본 evening)
+   - 오픈채팅에 올리지 않을 글은 `KAKAO_NO_CONFIRM`(예: evening)에 넣으면 확인 버튼·다시 알림 없이 참고용으로만 옴 (기본 없음)
 14. **네이버 카페 알림** (`cafe.py`): 카페 두 곳(kocana 1,916명 · rof114 380명)에 올릴 글을 거래일·토요일 `CAFE_TIME`(기본 09:00)에 관리자 계정으로 보냅니다. 카페마다 머리 알림 → [제목] → [본문] 세 메시지. 복사해 붙여 넣고 [올렸어요 ✅], 30분 안에 안 누르면 한 번 더 알림.
    - 거래일: 전 거래일 신호 결과(장중 최저 포함, 손실도 그대로). 화·금은 노후·퇴직 위로 글, 목은 하락장 대응 글을 끝에 붙임. 토: 주간 결산
    - 네이버 유사 문서 판정을 피하려고 카페마다 제목·도입부를 다르게 만듦. 봇 링크 유입 표시: kocana `start=kocana`, rof114 `start=cafe`
    - 실적 승인 전이면 11:00까지 15분마다 다시 확인. 명령: /cafe (도움말), /cafe now, /cafe stats, /cafe off|on
-   - 미리 보기: `python3 bot/cafe.py 2026-12-05`
+   - 결과 카드 그림(1080×1080, 다크 남색·하늘색)을 파일로 함께 보냄 → 본문 맨 위에 넣으면 카페 목록 썸네일이 됨. Pillow·한글 글꼴(fonts-noto-cjk, install.sh 가 설치)이 없으면 글만
+   - 장중 최저는 싣지 않음 (텔레그램 결과 글과 같게). 해시태그: 태그 칸 10개 + 본문 끝 한 줄 (marketing/hashtag-rules.md)
+   - 미리 보기: `python3 bot/cafe.py 2026-12-05 --card /tmp/card.png`
 
 ## 설치 (홈페이지 배포가 자동으로 설치)
 - GitHub 저장소 Settings → Secrets and variables → Actions 에 아래 값을 넣으면, main 배포 때마다 봇이 설치·갱신됩니다. AWS 로그인 필요 없음.
@@ -46,3 +48,4 @@
 - 엑셀 키(SIGNAL_KEY)는 서버에서 한 번 만들어 유지합니다. Sean님이 봇에 `/excel` 을 보내면 주소와 키가 Sean님께만 보입니다. 키가 노출되면 `/newkey` 를 보내면 새 키로 바로 바뀌고 이전 키는 무효가 됩니다(엑셀 BOT_KEY 도 새 값으로 바꿔야 함).
 - 수동 설치도 가능: 서버에서 `cd /var/www/foket/bot && sudo bash install.sh`
 - 상태 확인: `sudo systemctl status foket-bot`, 기록: `sudo journalctl -u foket-bot -n 50`
+13. 엑셀 데이터 끊김 알림: 거래 시간(CME 개장~마감 = 겨울 08:00~다음 날 07:00, 미국 서머타임 07:00~06:00 KST. 한국선물 주·야간, 홍콩 HSI 주·야간 포함)에 엑셀 파일별로 표가 5분 넘게 안 들어오면 Sean님께 텔레그램 알림. 끊김이 이어지면 60분마다(FEED_REMIND_MIN) 다시, 다시 들어오면 복구 알림. 장이 열렸는데 엑셀이 아직 안 켜졌을 때도 알림. 주말과 holidays.txt 날짜는 감시 안 함. 봇이 재시작돼도 상태를 DB에서 이어 감. `/feed` 로 현재 상태 확인
