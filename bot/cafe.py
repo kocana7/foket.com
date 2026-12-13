@@ -59,6 +59,7 @@ def _tail(cafe):
             "10거래일 무료 체험으로 게시된 기록을 직접 확인해 보세요.",
             "",
             f"▶ 무료 체험·1:1 상담: {_bot(cafe)}",
+            "▶ 포켓닷컴 홈페이지: https://www.foket.com",
             f"▶ 전체 실적 (날짜별): {k.RECORD_LINK}",
             f"▶ 텔레그램 채널: {k.CHANNEL_LINK}",
             f"▶ 카카오 오픈채팅: {k.OPENCHAT_LINK}",
