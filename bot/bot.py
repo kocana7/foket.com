@@ -2256,6 +2256,8 @@ def cafe_build(today, force=False):
     if not (is_trading(today) or force):
         return None, "skip"
     day = prev_trading(today).isoformat()
+    if day <= cafe.PAST_DAILY_TO and not force:     # 지난 기록으로 이미 올린 날 (12/11)
+        return None, "done"
     rows = kakao_day_rows(day, recs)
     if not rows:
         return None, "pending"
@@ -2366,6 +2368,9 @@ async def cafe_job(ctx: ContextTypes.DEFAULT_TYPE):
         return
     posts, why = cafe_build(today)
     if posts is None:
+        if why == "done":
+            kset(f"cafe:{kid}", "skipped")
+            return
         if why == "pending":
             h, m = (int(x) for x in KAKAO_RETRY_UNTIL.split(":"))
             if dt.datetime.now(KST).time() < dt.time(h, m):
@@ -2386,6 +2391,16 @@ def cafe_past_state():
     done = [it for it in items if kget(f"kakao:past{it[0]}{c}") == "posted"]
     todo = [it for it in items if it not in done]
     return items, done, todo, c
+
+
+def cafe_past_mark_all():
+    """크림슨이 12/13 지난 기록 21편(11/19~12/11 일별 + 주간 4편)을 모두 직접 올림: 한 번만 전부 올림으로 표시"""
+    if kget("cafe_past_marked_1213"):
+        return
+    items, done, todo, c = cafe_past_state()
+    for key, _, _ in todo:
+        kset(f"kakao:past{key}{c}", "posted")
+    kset("cafe_past_marked_1213", today_kst().isoformat())
 
 
 async def cafe_past_send(bot, n=1):
@@ -2517,6 +2532,10 @@ async def main():
         app.job_queue.run_daily(kakao_job, time=dt.time(h, m, tzinfo=KST), data=slot, name=f"kakao:{slot}")
     CAFE_JQ["jq"] = app.job_queue
     app.job_queue.run_once(cafe_first_notice, 90)
+    try:
+        cafe_past_mark_all()
+    except Exception as e:
+        log.warning("cafe past mark: %s", e)
     ch, cm = (int(x) for x in CAFE_TIME.split(":"))
     app.job_queue.run_daily(cafe_job, time=dt.time(ch, cm, tzinfo=KST), name="cafe")   # 카페에 올릴 글 (거래일 결과 · 토 주간)
     app.job_queue.run_daily(cafe_check, time=_hm(CAFE_CHECK_TIME).replace(tzinfo=KST), name="cafe:check")   # 게시 확인 (매일 10:00)

@@ -130,9 +130,9 @@ def weekly_post(sat, records, cafe="kocana"):
 
 # ---------------------------------------------------------------- 지난 기록 올리기 (크림슨 12/13)
 # 신호 실적을 처음 공개한 날(실매매 기록 첫날 2026-11-19)부터, 봇이 매일 자동으로 보내기 전까지의 결과 글·주간 결산.
-# 12/14(월)부터는 봇이 12/11 결과를 자동으로 보내므로 일별은 12/10까지, 주간은 12/12(토)까지.
+# 12/11 결과도 크림슨이 12/13에 직접 올렸으므로 일별은 12/11까지 (봇의 12/14 자동 글은 건너뜀), 주간은 12/12(토)까지.
 PAST_FROM = os.environ.get("CAFE_PAST_FROM", "2026-11-19")
-PAST_DAILY_TO = os.environ.get("CAFE_PAST_DAILY_TO", "2026-12-10")
+PAST_DAILY_TO = os.environ.get("CAFE_PAST_DAILY_TO", "2026-12-11")
 PAST_WEEKLY_TO = os.environ.get("CAFE_PAST_WEEKLY_TO", "2026-12-12")
 PAST_TITLE = "[신호 결과] {md} · {head}{k200}"
 
