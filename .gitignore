@@ -5,3 +5,6 @@ node_modules/
 .vscode/
 package-lock.json
 storage-data/
+
+# 봇이 만드는 카페 결과 카드
+bot/cafe_cards/
