@@ -20,8 +20,8 @@ BOT_LINK = "https://t.me/foket_center_bot?start=kakao"   # start=kakao: 오픈�
 RECORD_LINK = "https://www.foket.com/performance.html"
 CHANNEL_LINK = "https://t.me/foketcenter"
 HOME_LINK = "https://www.foket.com"
-# 네이버 카페 2곳 (크림슨 12-13: 모든 홍보 글에 카페 안내 추가)
-CAFE_LINE = "네이버 카페 👉 https://cafe.naver.com/kocana · https://cafe.naver.com/rof114"
+# 네이버 카페 (크림슨 12-13: 모든 홍보 글에 카페 안내 추가, kocana 하나로)
+CAFE_LINE = "네이버 카페 👉 https://cafe.naver.com/kocana"
 OPENCHAT_LINK = "https://open.kakao.com/o/gyTDkSne"
 SLOGAN = "어떤 천재의 트레이딩 로직도 AI의 무한 학습 실적결과를 이길 수 없습니다."
 DISCLAIMER = "※ 신호 기준 1계약 결과 · 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다."
