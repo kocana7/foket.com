@@ -39,7 +39,7 @@ ORDER = [c for c in os.environ.get("CAFE_LIST", "kocana").split(",") if c in CAF
 BOARD = os.environ.get("CAFE_BOARD", "포켓 시그널 기록")   # 결과 글을 올리는 게시판 (크림슨 12/13 만듦)
 TAGS = "해외선물, 주식, 주식선물, etf, 자동매매, 시스템트레이딩, 코스피200, 나스닥선물, 재테크, 포켓닷컴"   # 카페 태그 칸 10개
 HASHTAGS = " ".join("#" + t.strip() for t in TAGS.split(","))                                      # 본문 맨 끝
-DISCLAIMER = ("※ 신호 기준 1계약 결과이며 실제 계좌 손익과 다를 수 있습니다. 과거 결과가 미래 수익을 보장하지 않으며, "
+DISCLAIMER = ("※ 신호 기준 1계약 결과이며, 과거 결과가 미래 수익을 보장하지 않고, "      # 크림슨 12/13 문구
               "선물·옵션은 원금 이상의 손실이 날 수 있습니다. 투자 판단과 그 결과의 책임은 본인에게 있습니다.")
 LINE = "━━━━━━━━━━━━━━━"
 
