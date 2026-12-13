@@ -1883,6 +1883,46 @@ async def rec_job(ctx: ContextTypes.DEFAULT_TYPE):
     await send_rec(ctx.bot, day)
 
 
+# ---------------------------------------------------------------- 보고 봇 버튼 즉시 응답 (덜룩이 12/14)
+# Claude 루틴이 보고 봇(foket_manager_bot)으로 카페·오픈채팅 초안과 [올렸어요 ✅] 버튼을 보낸다.
+# 그 봇은 상시 서버가 없어 버튼이 바로 반응하지 않으므로, 여기서 몇 초마다 눌림을 읽어 바로 답한다.
+# offset 을 넘기지 않아 눌림 기록은 텔레그램에 24시간 남고, Claude 루틴(confirm.py)이 10시에 다시 읽어 기록한다.
+MANAGER_BOT_TOKEN = os.environ.get("MANAGER_BOT_TOKEN", "")
+MANAGER_SEEN = set()
+
+
+async def manager_buttons_job(ctx: ContextTypes.DEFAULT_TYPE):
+    import aiohttp
+    api = f"https://api.telegram.org/bot{MANAGER_BOT_TOKEN}/"
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+            async with s.post(api + "getUpdates", json={"timeout": 0, "allowed_updates": ["callback_query"]}) as r:
+                res = (await r.json()).get("result", [])
+            for u in res:
+                q = u.get("callback_query") or {}
+                data, qid = q.get("data") or "", q.get("id")
+                if not qid or qid in MANAGER_SEEN or not data.startswith(("mb:", "mt:")):
+                    continue
+                MANAGER_SEEN.add(qid)
+                kind, pick = data.split(":")[:2]
+                if kind == "mb" and pick == "done":
+                    await s.post(api + "answerCallbackQuery", json={"callback_query_id": qid, "text": "이미 확인됐습니다 ✅"})
+                    continue
+                if kind == "mb":
+                    note, label = "기록했습니다. 감사합니다 ✅", "✅ 확인 완료"
+                else:
+                    note = "주제 확인했습니다 ✅"
+                    label = "✅ 직접 답장으로 보내 주세요" if pick == "0" else f"✅ {pick}번 주제로 작성합니다"
+                await s.post(api + "answerCallbackQuery", json={"callback_query_id": qid, "text": note})
+                m = q.get("message") or {}
+                if m:
+                    await s.post(api + "editMessageReplyMarkup", json={
+                        "chat_id": m["chat"]["id"], "message_id": m["message_id"],
+                        "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "mb:done:0"}]]}})
+    except Exception as e:
+        log.debug("manager buttons: %s", e)
+
+
 GH_DISPATCH_TOKEN = os.environ.get("GH_DISPATCH_TOKEN", "")
 GH_REPO = os.environ.get("GH_REPO", "kocana7/foket.com")
 
@@ -2529,6 +2569,8 @@ async def main():
     rh, rm = (int(x) for x in REC_TIME.split(":"))
     app.job_queue.run_daily(rec_job, time=dt.time(rh, rm, tzinfo=KST))
     app.job_queue.run_repeating(feed_watch_job, interval=60, first=120)
+    if MANAGER_BOT_TOKEN:
+        app.job_queue.run_repeating(manager_buttons_job, interval=3, first=10)
     for slot, hm in KAKAO_TIMES.items():           # 오픈채팅에 올릴 글을 Sean님께 (08:20 아침 결과 · 09:20 오전 안내 · 12:30 낮 · 토 주간 · 1일 월간)
         h, m = (int(x) for x in hm.split(":"))
         app.job_queue.run_daily(kakao_job, time=dt.time(h, m, tzinfo=KST), data=slot, name=f"kakao:{slot}")
