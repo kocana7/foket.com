@@ -2229,7 +2229,7 @@ async def cmd_kakao(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------------------------------------------------------------- 네이버 카페 알림 (마케팅팀 덜룩이, 12/3)
-# 봇은 네이버 카페에 올릴 수 없으므로, 카페 두 곳(kocana · rof114)에 올릴 글을 관리자 계정으로 보냄.
+# 봇은 네이버 카페에 올릴 수 없으므로, 카페(기본 kocana, CAFE_LIST)에 올릴 글을 관리자 계정으로 보냄.
 # 카페마다 [제목] [본문] 두 메시지 → 각각 길게 눌러 복사 → 카페 글쓰기에 붙여 넣고 [올렸어요 ✅].
 # 거래일: 전 거래일 결과 (+화·금 위로 글, 목 하락장 글), 토: 주간 결산. 글 내용은 cafe.py. 명령: /cafe
 import cafe  # noqa: E402
@@ -2315,8 +2315,8 @@ async def cafe_first_notice(ctx: ContextTypes.DEFAULT_TYPE):
     if kget("cafe_setup_sent") or not admin_ids():
         return
     kset("cafe_setup_sent", today_kst().isoformat())
-    await send_admins(ctx.bot, f"📌 네이버 카페 알림을 시작합니다. 거래일과 토요일 {CAFE_TIME}에 kocana · rof114 두 카페에 올릴 글이 "
-                               "카페마다 [제목] [본문]으로 옵니다. 올리신 뒤 [올렸어요 ✅]를 눌러 주세요. 30분 안에 안 누르시면 한 번 더 알려 드립니다. 명령: /cafe")
+    await send_admins(ctx.bot, f"📌 네이버 카페 알림을 시작합니다. 거래일과 토요일 {CAFE_TIME}에 포켓닷컴 공식 카페(kocana)에 올릴 글이 "
+                               "결과 카드 그림과 [제목] [본문]으로 옵니다. 올리신 뒤 [올렸어요 ✅]를 눌러 주세요. 30분 안에 안 누르시면 한 번 더 알려 드립니다. 명령: /cafe")
 
 
 async def cafe_job(ctx: ContextTypes.DEFAULT_TYPE):
