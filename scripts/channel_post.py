@@ -103,6 +103,7 @@ def build(date, rows):
             "<b>10일 무료 체험으로 게시된 실적을 검증하십시오.</b>",
             "<b>Verify these results with a 10-day free trial.</b>",
             "👉 무료 체험·1:1 상담 Free trial & chat: https://t.me/foket_center_bot",
+            "🏠 홈페이지 Website: https://www.foket.com",
             "👉 전체 기록 Full record: https://www.foket.com/performance.html",
             "💬 오픈채팅 Open chat (KR): https://open.kakao.com/o/gyTDkSne",
             "",

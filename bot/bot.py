@@ -2090,6 +2090,7 @@ def kakao_group(sent):
 
 async def kakao_send(bot, slot, text, kid, button=True, title=None):
     """머리 알림 + 복사할 본문(따로 한 메시지)을 관리자 계정 모두에게."""
+    text = kakao.with_home(text)      # 모든 홍보 글에 홈페이지 (크림슨 12/13)
     head = (f"🔔 {title or KAKAO_LABEL.get(slot, slot)} · 오픈채팅에 올릴 글\n"
             "바로 아래 글을 길게 눌러 복사 → 오픈채팅방에 붙여 넣기" + (" → [올렸어요 ✅]" if button else ""))
     markup = KM([[B("올렸어요 ✅", callback_data=f"adm:kakao_ok:{kid}")]]) if button else None
