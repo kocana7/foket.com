@@ -2,7 +2,7 @@
 
 Claude 와 봇은 네이버 카페(kocana · rof114)에 직접 올릴 수 없으므로, 봇이 정해진 시각(기본 09:00)에 제목과 본문을
 따로 크림슨님 텔레그램으로 보내고, 크림슨님이 복사해 카페 결과 게시판에 붙여 넣습니다.
-운영 카페 (크림슨 12/13): kocana "포켓닷컴 공식 카페" 하나. rof114 는 kocana 로 옮겼다는 안내만 남김.
+운영 카페 (크림슨 12/13): kocana "포켓닷컴 공식카페" 하나, 게시판 "포켓 시그널 기록". 게시 확인은 매일 10:00. rof114 는 kocana 로 옮겼다는 안내만 남김.
 
 - 거래일: 전 거래일 신호 결과 글 (손실도 그대로). 화·금은 노후·퇴직 위로 글, 목은 하락장 대응 글을 끝에 덧붙임
 - 토요일: 주간 결산 글
@@ -23,7 +23,7 @@ import kakao as k
 # 카페 두 곳 (크림슨 12/3): 같은 글을 그대로 두 곳에 올리면 네이버가 유사 문서로 보고 노출을 낮출 수 있어
 # 제목·도입부를 카페마다 다르게 만들고, 봇 링크의 유입 표시(start=)도 나눠 어느 카페에서 왔는지 셈.
 CAFES = {
-    "kocana": {"name": "포켓닷컴 공식 카페 (kocana)", "url": "https://cafe.naver.com/kocana", "src": "kocana",
+    "kocana": {"name": "포켓닷컴 공식카페 (kocana)", "url": "https://cafe.naver.com/kocana", "src": "kocana",
                "title": "[오늘의 신호 결과] {md} · {head}{k200}",
                "wtitle": "[주간 신호 결산] {a}~{b} · {n}거래일",
                "intro": ["안녕하세요, 포켓닷컴입니다.",
@@ -36,6 +36,7 @@ CAFES = {
                          "수익 난 날도 손실 난 날도 빠짐없이 기록합니다."]},
 }
 ORDER = [c for c in os.environ.get("CAFE_LIST", "kocana").split(",") if c in CAFES]   # 크림슨 12/13: kocana 하나만 운영 (rof114 는 이동 안내만). 다시 둘 다면 CAFE_LIST=kocana,rof114
+BOARD = os.environ.get("CAFE_BOARD", "포켓 시그널 기록")   # 결과 글을 올리는 게시판 (크림슨 12/13 만듦)
 TAGS = "해외선물, 주식, 주식선물, etf, 자동매매, 시스템트레이딩, 코스피200, 나스닥선물, 재테크, 포켓닷컴"   # 카페 태그 칸 10개
 HASHTAGS = " ".join("#" + t.strip() for t in TAGS.split(","))                                      # 본문 맨 끝
 DISCLAIMER = ("※ 신호 기준 1계약 결과이며 실제 계좌 손익과 다를 수 있습니다. 과거 결과가 미래 수익을 보장하지 않으며, "
@@ -80,8 +81,8 @@ def _column(today, cafe):
     return ["", LINE, "오늘의 한마디", LINE, "", t]
 
 
-def daily_post(day, rows, today=None, cafe="kocana"):
-    """(제목, 본문). day: 결과 날짜(YYYY-MM-DD), rows: 그날 기록, today: 글 올리는 날"""
+def daily_post(day, rows, today=None, cafe="kocana", past=False):
+    """(제목, 본문). day: 결과 날짜(YYYY-MM-DD), rows: 그날 기록, today: 글 올리는 날, past: 지난 기록 올리기용 (요일 칼럼 없음)"""
     rows, dsym = k.sort_rows(rows)
     d = dt.date.fromisoformat(day)
     today = today or d
@@ -89,7 +90,7 @@ def daily_post(day, rows, today=None, cafe="kocana"):
     head = k.head_of(pnls).replace(" ✅", "")
     k200 = next((r for r in rows if k.is_k200(r["sym"])), None)
     c = CAFES[cafe]
-    title = c["title"].format(md=_md(d), head=head, k200=f" · 코스피200 {k.money(k200['pnl'], 'KRW')}" if k200 else "")
+    title = (PAST_TITLE if past else c["title"]).format(md=_md(d), head=head, k200=f" · 코스피200 {k.money(k200['pnl'], 'KRW')}" if k200 else "")
     body = [LINE, f"\"{k.SLOGAN}\"", LINE, "", *[x.format(md=_md(d)) for x in c["intro"]], ""]
     for r in rows:
         tag = "데일리" if k.is_k200(r["sym"]) or r["sym"] == dsym else "셀렉트"
@@ -98,11 +99,11 @@ def daily_post(day, rows, today=None, cafe="kocana"):
     body.append("")
     worst = min(rows, key=lambda r: float(r["pnl"]))
     if float(worst["pnl"]) < 0:
-        body.append(f"· 오늘은 {k.name_of(worst)}에서 손실이 났습니다. 손실 난 날도 감추지 않고 그대로 올립니다.")
+        body.append(f"· {'이날은' if past else '오늘은'} {k.name_of(worst)}에서 손실이 났습니다. 손실 난 날도 감추지 않고 그대로 올립니다.")
     body += ["· 데일리 시그널: 매일 코스피200 선물 + 그날 엄격히 고른 해외선물 1종목",
              "· 셀렉트 시그널: 원하는 해외선물 1종목을 골라 받기",
              "· 진입과 청산은 사전에 정해진 알고리즘의 신호를 따릅니다."]
-    body += _column(today, cafe)
+    body += [] if past else _column(today, cafe)
     body += _tail(cafe)
     return title, "\n".join(body)
 
@@ -124,6 +125,40 @@ def weekly_post(sat, records, cafe="kocana"):
     body += ["", "날짜별 상세 기록은 아래 전체 실적 페이지에서 확인하실 수 있습니다."]
     body += _tail(cafe)
     return title, "\n".join(body)
+
+
+# ---------------------------------------------------------------- 지난 기록 올리기 (크림슨 12/13)
+# 신호 실적을 처음 공개한 날(실매매 기록 첫날 2026-11-19)부터, 봇이 매일 자동으로 보내기 전까지의 결과 글·주간 결산.
+# 12/14(월)부터는 봇이 12/11 결과를 자동으로 보내므로 일별은 12/10까지, 주간은 12/12(토)까지.
+PAST_FROM = os.environ.get("CAFE_PAST_FROM", "2026-11-19")
+PAST_DAILY_TO = os.environ.get("CAFE_PAST_DAILY_TO", "2026-12-10")
+PAST_WEEKLY_TO = os.environ.get("CAFE_PAST_WEEKLY_TO", "2026-12-12")
+PAST_TITLE = "[신호 결과] {md} · {head}{k200}"
+
+
+def past_items(records):
+    """[(키, 종류, 날짜)] 날짜순. 종류: daily(그날 결과) / weekly(그 주 토요일 결산). 주간은 그 주 금요일 결과 다음에 둠"""
+    recs = {d: v for d, v in records.items() if d >= PAST_FROM}
+    out = [(f"d{d}", "daily", d) for d in sorted(recs) if d <= PAST_DAILY_TO]
+    sat = dt.date.fromisoformat(PAST_FROM)
+    sat += dt.timedelta(days=(5 - sat.weekday()) % 7)
+    while sat.isoformat() <= PAST_WEEKLY_TO:
+        if k.week_dates(sat - dt.timedelta(days=1), recs):
+            out.append((f"w{sat}", "weekly", sat.isoformat()))
+        sat += dt.timedelta(days=7)
+    return sorted(out, key=lambda x: (x[2], x[1] == "weekly"))
+
+
+def past_post(item, records, cafe="kocana", card_path=None):
+    """지난 기록 한 편: (제목, 본문, 카드 경로 또는 None)"""
+    _, kind, day = item
+    recs = {d: v for d, v in records.items() if d >= PAST_FROM}
+    if kind == "weekly":
+        sat = dt.date.fromisoformat(day)
+        t, b = weekly_post(sat, recs, cafe)
+        return t, b, (weekly_card(sat, recs, card_path) if card_path else None)
+    t, b = daily_post(day, recs[day], None, cafe, past=True)
+    return t, b, (daily_card(day, recs[day], card_path) if card_path else None)
 
 
 def build(today, records, day_rows=None, prev_day=None, cafe="kocana"):
@@ -244,5 +279,14 @@ if __name__ == "__main__":
         p = build(d, recs, prev_day=prev, cafe=cafe)
         print(f"\n########## {CAFES[cafe]['name']} ##########")
         print("(올릴 글 없음)" if not p else f"===== 제목 =====\n{p[0]}\n\n===== 본문 =====\n{p[1]}\n\n===== 태그 =====\n{TAGS}")
+    if "--past" in sys.argv:
+        out = sys.argv[sys.argv.index("--past") + 1]
+        os.makedirs(out, exist_ok=True)
+        for it in past_items(recs):
+            t, b, card = past_post(it, recs, "kocana", os.path.join(out, f"{it[2]}-{it[1]}.png"))
+            with open(os.path.join(out, f"{it[2]}-{it[1]}.txt"), "w") as f:
+                f.write(f"{t}\n\n{b}\n")
+            print(it[2], it[1], t, card)
+        raise SystemExit
     if "--card" in sys.argv:
         print("\n카드:", build_card(d, recs, sys.argv[sys.argv.index("--card") + 1], prev_day=prev))
