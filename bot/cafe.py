@@ -39,7 +39,7 @@ ORDER = [c for c in os.environ.get("CAFE_LIST", "kocana").split(",") if c in CAF
 BOARD = os.environ.get("CAFE_BOARD", "포켓 시그널 기록")   # 결과 글을 올리는 게시판 (크림슨 12/13 만듦)
 TAGS = "해외선물, 주식, 주식선물, etf, 자동매매, 시스템트레이딩, 코스피200, 나스닥선물, 재테크, 포켓닷컴"   # 카페 태그 칸 10개
 HASHTAGS = " ".join("#" + t.strip() for t in TAGS.split(","))                                      # 본문 맨 끝
-DISCLAIMER = ("※ 신호 기준 1계약 결과이며 실제 계좌 손익과 다를 수 있습니다. 과거 결과가 미래 수익을 보장하지 않으며, "
+DISCLAIMER = ("※ 신호 기준 1계약 결과이며, 과거 결과가 미래 수익을 보장하지 않고, "      # 크림슨 12/13 문구
               "선물·옵션은 원금 이상의 손실이 날 수 있습니다. 투자 판단과 그 결과의 책임은 본인에게 있습니다.")
 LINE = "━━━━━━━━━━━━━━━"
 
@@ -59,6 +59,7 @@ def _tail(cafe):
             "10거래일 무료 체험으로 게시된 기록을 직접 확인해 보세요.",
             "",
             f"▶ 무료 체험·1:1 상담: {_bot(cafe)}",
+            "▶ 포켓닷컴 홈페이지: https://www.foket.com",
             f"▶ 전체 실적 (날짜별): {k.RECORD_LINK}",
             f"▶ 텔레그램 채널: {k.CHANNEL_LINK}",
             f"▶ 카카오 오픈채팅: {k.OPENCHAT_LINK}",
@@ -129,9 +130,9 @@ def weekly_post(sat, records, cafe="kocana"):
 
 # ---------------------------------------------------------------- 지난 기록 올리기 (크림슨 12/13)
 # 신호 실적을 처음 공개한 날(실매매 기록 첫날 2026-11-19)부터, 봇이 매일 자동으로 보내기 전까지의 결과 글·주간 결산.
-# 12/14(월)부터는 봇이 12/11 결과를 자동으로 보내므로 일별은 12/10까지, 주간은 12/12(토)까지.
+# 12/11 결과도 크림슨이 12/13에 직접 올렸으므로 일별은 12/11까지 (봇의 12/14 자동 글은 건너뜀), 주간은 12/12(토)까지.
 PAST_FROM = os.environ.get("CAFE_PAST_FROM", "2026-11-19")
-PAST_DAILY_TO = os.environ.get("CAFE_PAST_DAILY_TO", "2026-12-10")
+PAST_DAILY_TO = os.environ.get("CAFE_PAST_DAILY_TO", "2026-12-11")
 PAST_WEEKLY_TO = os.environ.get("CAFE_PAST_WEEKLY_TO", "2026-12-12")
 PAST_TITLE = "[신호 결과] {md} · {head}{k200}"
 

@@ -14,6 +14,7 @@ Claude 와 봇은 카카오톡에 직접 올릴 수 없으므로, 봇이 정해�
   python3 kakao.py                 # 오늘 보낼 글 전부 화면에 출력 (확인용)
   python3 kakao.py 2026-12-05      # 그날 기준으로 출력
 """
+import re
 import datetime as dt, json, os
 
 BOT_LINK = "https://t.me/foket_center_bot?start=kakao"   # start=kakao: 오픈채팅에서 온 분을 따로 셈
@@ -90,6 +91,7 @@ def footer():
             "수익도 손실도 매일 그대로 공개합니다.",
             "10거래일 무료 체험으로 직접 확인해 보세요.",
             f"무료 체험·1:1 상담 👉 {BOT_LINK}",
+            f"홈페이지 👉 {HOME_LINK}",
             f"전체 기록 👉 {RECORD_LINK}",
             CAFE_LINE,
             DISCLAIMER]
@@ -270,6 +272,19 @@ def monthly_text(d, records):
     return "\n".join(out + footer())
 
 
+# ---------------------------------------------------------------- 홈페이지 링크 (크림슨 12/13 "모든 홍보 문구에 홈페이지")
+_HOME_RE = re.compile(r"https://www\.foket\.com(?![/\w.])")
+
+
+def with_home(text):
+    """링크가 있는 홍보 글에 홈페이지 주소가 따로 없으면, 마지막 링크 줄 다음에 '홈페이지 👉' 한 줄을 넣음"""
+    if not text or "http" not in text or _HOME_RE.search(text):
+        return text
+    lines = text.split("\n")
+    i = max(n for n, x in enumerate(lines) if "http" in x)
+    return "\n".join(lines[:i + 1] + [f"🏠 홈페이지 👉 {HOME_LINK}"] + lines[i + 1:])
+
+
 # ---------------------------------------------------------------- 다른 곳에 올릴 때 (텔레그램 채널 · SNS)
 def adapt(text, where):
     """오픈채팅용 글을 텔레그램 채널(where='channel')·SNS(where='sns')용으로 바꿈.
@@ -282,7 +297,7 @@ def adapt(text, where):
     if CHANNEL_LINK in t and where == "channel":
         t = t.replace("☀️ 매일 결과를 텔레그램으로도 받아 보세요.\n\n포켓 텔레그램 채널에 매일 아침 전날 결과가 올라옵니다.\n👉 " + CHANNEL_LINK,
                       "☀️ 카카오 오픈채팅방에서도 매일 결과를 나눕니다.\n\n편하게 들어와 질문도 남겨 주세요.\n👉 " + OPENCHAT_LINK)
-    return t
+    return with_home(t)
 
 
 # ---------------------------------------------------------------- 방 세팅 (처음 1회)
