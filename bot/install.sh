@@ -8,12 +8,14 @@ cd "$(dirname "$0")"
 DIR=/opt/foket-bot
 PORT=8091
 mkdir -p $DIR
-cp bot.py kakao.py requirements.txt holidays.txt $DIR/
+cp bot.py kakao.py cafe.py requirements.txt holidays.txt $DIR/
 if [ ! -x $DIR/venv/bin/python ]; then
   apt-get update -y -q && apt-get install -y -q python3-venv python3-pip
   python3 -m venv $DIR/venv
 fi
 $DIR/venv/bin/pip install -q -r $DIR/requirements.txt
+# 카페 결과 카드(cafe.py)용 한글 글꼴. 없으면 카드 없이 글만 보냄
+[ -f /usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc ] || apt-get install -y -q fonts-noto-cjk || true
 
 # 엑셀 비밀 키: 한 번 만들고 계속 유지
 [ -f $DIR/signal_key ] || (head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32 > $DIR/signal_key)
@@ -35,6 +37,7 @@ write_env() {  # $1=토큰 $2=관리자번호 $3=API키 $4=계좌 $5=해외결�
     echo "BIND=127.0.0.1"
     echo "PUBLIC_URL=https://foket.com/bot-api"
     echo "GH_DISPATCH_TOKEN=${BOT_GH_TOKEN:-}"     # 실적 승인 즉시 GitHub 'Records auto' 실행용 (선택)
+    echo "MANAGER_BOT_TOKEN=${BOT_MANAGER_TOKEN:-}"  # 보고 봇(foket_manager_bot) 버튼 즉시 응답용 (선택)
   } > $DIR/.env
   chmod 600 $DIR/.env
 }

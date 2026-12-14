@@ -31,6 +31,14 @@
    - 처음 배포 때 한 번 첫 인사말·방 이름·소개·공지·환영 메시지 문구를 보냄
    - 명령: /kakao (도움말), /kakao setup, /kakao morning|noon|evening|weekly|monthly (지금 받기), /kakao 52 (방 인원 기록), /kakao stats, /kakao off|on
    - 미리 보기: `python3 bot/kakao.py 2026-12-05`
+   - 오픈채팅에 올리지 않을 글은 `KAKAO_NO_CONFIRM`(예: evening)에 넣으면 확인 버튼·다시 알림 없이 참고용으로만 옴 (기본 없음)
+14. **네이버 카페 알림** (`cafe.py`): 포켓닷컴 공식카페 kocana(회원 1,915명)에 올릴 글을 (크림슨 12/13: 카페는 kocana 하나, rof114 는 이동 안내만. 둘 다 쓰려면 `CAFE_LIST=kocana,rof114`) 거래일·토요일 `CAFE_TIME`(기본 09:00)에 관리자 계정으로 보냅니다. 카페마다 머리 알림 → [제목] → [본문] 세 메시지. 복사해 '포켓 시그널 기록' 게시판(`CAFE_BOARD`)에 붙여 넣고 [올렸어요 ✅]. 매일 `CAFE_CHECK_TIME`(기본 10:00, 크림슨 12/13)에 아직 안 누른 글이 있으면 그 글에 답장으로 다시 알리고, 글이 아직 안 나갔으면(실적 승인 전) 그 사유를 알림. 10:00 뒤에 보낸 글은 30분 뒤 한 번 더 알림. **지난 기록 올리기** (크림슨 12/13): 실적 첫 공개일 11/19부터 자동 알림 전까지의 일별 결과 16편(~12/10)과 주간 결산 4편(~12/12), 모두 20편을 `/cafe past` 로 한 편씩 받습니다. [올렸어요 ✅]를 누르면 다음 편이 바로 오고, `/cafe past list` 로 진행 상황을 보며, 남은 편이 있으면 매일 10:00 확인 때 함께 알립니다. 범위는 `CAFE_PAST_FROM`·`CAFE_PAST_DAILY_TO`·`CAFE_PAST_WEEKLY_TO`. 텔레그램 채널 주간·월간 리포트도 게시 완료를 링크와 함께 알립니다 (매일 결과는 원래 Channel results 가 완료·실패를 알림).
+   - 거래일: 전 거래일 신호 결과(장중 최저 포함, 손실도 그대로). 화·금은 노후·퇴직 위로 글, 목은 하락장 대응 글을 끝에 붙임. 토: 주간 결산
+   - 네이버 유사 문서 판정을 피하려고 카페마다 제목·도입부를 다르게 만듦. 봇 링크 유입 표시: kocana `start=kocana`, rof114 `start=cafe`
+   - 실적 승인 전이면 11:00까지 15분마다 다시 확인. 명령: /cafe (도움말), /cafe now, /cafe stats, /cafe off|on
+   - 결과 카드 그림(1080×1080, 다크 남색·하늘색)을 파일로 함께 보냄 → 본문 맨 위에 넣으면 카페 목록 썸네일이 됨. Pillow·한글 글꼴(fonts-noto-cjk, install.sh 가 설치)이 없으면 글만
+   - 장중 최저는 싣지 않음 (텔레그램 결과 글과 같게). 해시태그: 태그 칸 10개 + 본문 끝 한 줄 (marketing/hashtag-rules.md)
+   - 미리 보기: `python3 bot/cafe.py 2026-12-05 --card /tmp/card.png`
 
 ## 설치 (홈페이지 배포가 자동으로 설치)
 - GitHub 저장소 Settings → Secrets and variables → Actions 에 아래 값을 넣으면, main 배포 때마다 봇이 설치·갱신됩니다. AWS 로그인 필요 없음.

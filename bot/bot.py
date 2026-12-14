@@ -625,6 +625,8 @@ Facts:
 - ROF theory course (포켓 ROF 교육): KRW {EDU_PRICE_KRW} (overseas USD {EDU_PRICE_USD}). Students get Daily or Select
   signals for {EDU_DAYS} trading days from a start date they choose. Apply with the 'ROF course' menu button.
 - Website: https://www.foket.com (track record). Results shown are logic operation records, not real-money trading.
+- Official Naver Cafe (Korean community: daily results, notices, ROF course): https://cafe.naver.com/kocana
+- KakaoTalk open chat (Korean): https://open.kakao.com/o/gyTDkSne · Telegram channel (daily results): https://t.me/foketcenter
 Rules:
 - Reply in the user's language ({{lang}}), short and polite. Korean replies use the ~니다 style.
 - Never promise or guarantee profits; never give personal investment advice.
@@ -1881,6 +1883,47 @@ async def rec_job(ctx: ContextTypes.DEFAULT_TYPE):
     await send_rec(ctx.bot, day)
 
 
+# ---------------------------------------------------------------- 보고 봇 버튼 즉시 응답 (덜룩이 12/14)
+# Claude 루틴이 보고 봇(foket_manager_bot)으로 카페·오픈채팅 초안과 [올렸어요 ✅] 버튼을 보낸다.
+# 그 봇은 상시 서버가 없어 버튼이 바로 반응하지 않으므로, 여기서 몇 초마다 눌림을 읽어 바로 답한다.
+# offset 을 넘기지 않아 눌림 기록은 텔레그램에 24시간 남고, Claude 루틴(confirm.py)이 10시에 다시 읽어 기록한다.
+# allowed_updates 는 봇에 저장되므로 크림슨 답장(message)도 함께 받도록 둔다 (안 그러면 답장이 버려짐).
+MANAGER_BOT_TOKEN = os.environ.get("MANAGER_BOT_TOKEN", "")
+MANAGER_SEEN = set()
+
+
+async def manager_buttons_job(ctx: ContextTypes.DEFAULT_TYPE):
+    import aiohttp
+    api = f"https://api.telegram.org/bot{MANAGER_BOT_TOKEN}/"
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+            async with s.post(api + "getUpdates", json={"timeout": 0, "allowed_updates": ["callback_query", "message", "my_chat_member"]}) as r:
+                res = (await r.json()).get("result", [])
+            for u in res:
+                q = u.get("callback_query") or {}
+                data, qid = q.get("data") or "", q.get("id")
+                if not qid or qid in MANAGER_SEEN or not data.startswith(("mb:", "mt:")):
+                    continue
+                MANAGER_SEEN.add(qid)
+                kind, pick = data.split(":")[:2]
+                if kind == "mb" and pick == "done":
+                    await s.post(api + "answerCallbackQuery", json={"callback_query_id": qid, "text": "이미 확인됐습니다 ✅"})
+                    continue
+                if kind == "mb":
+                    note, label = "기록했습니다. 감사합니다 ✅", "✅ 확인 완료"
+                else:
+                    note = "주제 확인했습니다 ✅"
+                    label = "✅ 직접 답장으로 보내 주세요" if pick == "0" else f"✅ {pick}번 주제로 작성합니다"
+                await s.post(api + "answerCallbackQuery", json={"callback_query_id": qid, "text": note})
+                m = q.get("message") or {}
+                if m:
+                    await s.post(api + "editMessageReplyMarkup", json={
+                        "chat_id": m["chat"]["id"], "message_id": m["message_id"],
+                        "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "mb:done:0"}]]}})
+    except Exception as e:
+        log.debug("manager buttons: %s", e)
+
+
 GH_DISPATCH_TOKEN = os.environ.get("GH_DISPATCH_TOKEN", "")
 GH_REPO = os.environ.get("GH_REPO", "kocana7/foket.com")
 
@@ -2002,6 +2045,7 @@ import kakao  # noqa: E402
 KAKAO_TIMES = dict(x.split("=", 1) for x in os.environ.get(
     "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=09:20,weekly=10:00,monthly=10:00").split(",") if "=" in x)
 KAKAO_CHANNEL_SLOTS = [x for x in os.environ.get("KAKAO_CHANNEL_SLOTS", "noon,evening,weekly,monthly").split(",") if x]
+KAKAO_NO_CONFIRM = [x for x in os.environ.get("KAKAO_NO_CONFIRM", "").split(",") if x]
 KAKAO_REMIND_MIN = int(os.environ.get("KAKAO_REMIND_MIN", "30"))
 KAKAO_RETRY_UNTIL = os.environ.get("KAKAO_RETRY_UNTIL", "11:00")    # 아침 결과: 실적 승인 전이면 이 시각까지 15분마다 다시 확인
 RECORDS_PATH = os.environ.get("RECORDS_PATH", "/var/www/foket/public/records.json")
@@ -2089,6 +2133,7 @@ def kakao_group(sent):
 
 async def kakao_send(bot, slot, text, kid, button=True, title=None):
     """머리 알림 + 복사할 본문(따로 한 메시지)을 관리자 계정 모두에게."""
+    text = kakao.with_home(text)      # 모든 홍보 글에 홈페이지 (크림슨 12/13)
     head = (f"🔔 {title or KAKAO_LABEL.get(slot, slot)} · 오픈채팅에 올릴 글\n"
             "바로 아래 글을 길게 눌러 복사 → 오픈채팅방에 붙여 넣기" + (" → [올렸어요 ✅]" if button else ""))
     markup = KM([[B("올렸어요 ✅", callback_data=f"adm:kakao_ok:{kid}")]]) if button else None
@@ -2133,11 +2178,18 @@ async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
     if slot in KAKAO_CHANNEL_SLOTS and RESULT_CHANNEL and not kget(f"kakaoch:{kid}"):
         # 같은 글을 공개 텔레그램 채널에도 자동 게시 (아침 결과는 Channel results 가 이미 올리므로 제외)
         try:
-            await ctx.bot.send_message(RESULT_CHANNEL, kakao.adapt(text, "channel"), disable_web_page_preview=True)
+            m = await ctx.bot.send_message(RESULT_CHANNEL, kakao.adapt(text, "channel"), disable_web_page_preview=True)
             kset(f"kakaoch:{kid}", "1")
+            if slot in ("weekly", "monthly"):      # 주간·월간은 게시 완료도 알림 (매일 결과는 Channel results 가 알림)
+                link = f"https://t.me/{RESULT_CHANNEL.lstrip('@')}/{m.message_id}" if RESULT_CHANNEL.startswith("@") else ""
+                await send_admins(ctx.bot, f"[텔레그램 채널 게시 완료 · {KAKAO_LABEL.get(slot, slot)}] {RESULT_CHANNEL} {link}".strip())
         except Exception as e:
             log.warning("kakao channel post: %s", e)
             await send_admins(ctx.bot, f"텔레그램 채널 자동 게시 실패({KAKAO_LABEL.get(slot, slot)}): {e}")
+    if slot in KAKAO_NO_CONFIRM:     # 오픈채팅에 올리지 않는 글: 확인 버튼·다시 알림 없음 (기본 없음. 저녁 안내는 12/4에 09:20 오전 안내로 바뀜)
+        kset(f"kakao:{kid}", "info")
+        await kakao_send(ctx.bot, slot, text, kid, button=False)
+        return
     if await kakao_send(ctx.bot, slot, text, kid):
         ctx.job_queue.run_once(kakao_remind, KAKAO_REMIND_MIN * 60, data=kid, name=f"kakao:remind:{kid}")
         if slot == "weekly":
@@ -2160,6 +2212,8 @@ async def kakao_button(q, ctx, kid):
     kset(f"kakao:{kid}", "posted")
     who_ = "@" + q.from_user.username if q.from_user.username else "관리자"
     await q.edit_message_text(q.message.text + f"\n\n✅ 올림 ({who_}, {dt.datetime.now(KST):%H:%M})", disable_web_page_preview=True)
+    if kid.startswith("past"):          # 카페 지난 기록: 하나 올리면 다음 편을 바로 보냄
+        await cafe_past_send(ctx.bot, 1)
 
 
 def kakao_stats():
@@ -2223,6 +2277,268 @@ async def cmd_kakao(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(KAKAO_HELP)
 
 
+# ---------------------------------------------------------------- 네이버 카페 알림 (마케팅팀 덜룩이, 12/3)
+# 봇은 네이버 카페에 올릴 수 없으므로, 카페(기본 kocana, CAFE_LIST)에 올릴 글을 관리자 계정으로 보냄.
+# 카페마다 [제목] [본문] 두 메시지 → 각각 길게 눌러 복사 → 카페 글쓰기에 붙여 넣고 [올렸어요 ✅].
+# 거래일: 전 거래일 결과 (+화·금 위로 글, 목 하락장 글), 토: 주간 결산. 글 내용은 cafe.py. 명령: /cafe
+import cafe  # noqa: E402
+
+CAFE_TIME = os.environ.get("CAFE_TIME", "09:00")
+CAFE_CHECK_TIME = os.environ.get("CAFE_CHECK_TIME", "10:00")   # 게시 확인 (크림슨 12/13)
+
+
+def cafe_build(today, force=False):
+    """({카페: (제목, 본문)}, 사유). 사유: 'skip' / 'pending' / 'empty'"""
+    recs = kakao_records()
+    if today.weekday() == 5:
+        out = {c: cafe.weekly_post(today, recs, c) for c in cafe.ORDER}
+        posts = {c: p for c, p in out.items() if p} or None
+        if posts:
+            posts["_card"] = cafe.build_card(today, recs, cafe_card_path(today))
+        return posts, "empty"
+    if not (is_trading(today) or force):
+        return None, "skip"
+    day = prev_trading(today).isoformat()
+    if day <= cafe.PAST_DAILY_TO and not force:     # 지난 기록으로 이미 올린 날 (12/11)
+        return None, "done"
+    rows = kakao_day_rows(day, recs)
+    if not rows:
+        return None, "pending"
+    posts = {c: cafe.daily_post(day, rows, today, c) for c in cafe.ORDER}
+    posts["_card"] = cafe.build_card(today, recs, cafe_card_path(today), day_rows=rows, prev_day=day)
+    return posts, day
+
+
+def cafe_card_path(today):
+    d = os.path.join(HERE, "cafe_cards")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, f"{today:%Y%m%d}.png")
+
+
+async def cafe_send(bot, posts, kid):
+    card = posts.get("_card")
+    for c in cafe.ORDER:
+        if c not in posts:
+            continue
+        title, body = posts[c]
+        info = cafe.CAFES[c]
+        await send_admins(bot, f"🔔 네이버 카페 · {info['name']}에 올릴 글\n{info['url']}\n"
+                               + ("아래 그림을 저장해 본문 맨 위에 넣고, " if card else "아래 ")
+                               + f"[제목] [본문]을 각각 길게 눌러 복사 → '{cafe.BOARD}' 게시판 글쓰기에 붙여 넣기 → [올렸어요 ✅]\n"
+                               f"태그 칸(10개): {cafe.TAGS}\n{CAFE_CHECK_TIME}에 올렸는지 확인해 드립니다.")
+        sent = []
+        markup = KM([[B("올렸어요 ✅", callback_data=f"adm:kakao_ok:{kid}{c}")]])
+        for uid in admin_ids():
+            try:
+                if card:
+                    with open(card, "rb") as f:
+                        await bot.send_document(uid, f, filename=f"foket-{c}-{os.path.basename(card)}")   # 원본 화질로 저장되게 파일로
+                await bot.send_message(uid, title)
+                m = await bot.send_message(uid, body, reply_markup=markup, disable_web_page_preview=True)
+                sent.append([m.chat_id, m.message_id])
+            except Exception as e:
+                log.warning("cafe send %s: %s", uid, e)
+        if sent:
+            kset(f"kakao:{kid}{c}", "sent")
+            kset(f"kakaomsg:{kid}{c}", json.dumps(sent))
+            kakao_group(sent)
+            bot_jq = CAFE_JQ.get("jq")
+            if bot_jq and dt.datetime.now(KST).time() >= _hm(CAFE_CHECK_TIME):   # 확인 시각 전에 보낸 글은 그 시각 점검(cafe_check)이 챙김
+                bot_jq.run_once(cafe_remind, KAKAO_REMIND_MIN * 60, data=f"{kid}{c}", name=f"cafe:remind:{kid}{c}")
+
+
+CAFE_JQ = {}   # main() 에서 job_queue 를 넣어 둠 (/cafe now 로 보낸 글도 확인 알림)
+
+
+def _hm(s):
+    h, m = (int(x) for x in s.split(":"))
+    return dt.time(h, m)
+
+
+async def cafe_nudge(bot, kid):
+    """[올렸어요 ✅]를 아직 안 눌렀으면 그 글에 답장으로 한 번 더. 보냈으면 True"""
+    if kget(f"kakao:{kid}") != "sent":
+        return False
+    name = next((v["name"] for c, v in cafe.CAFES.items() if kid.endswith(c)), "네이버 카페")
+    for chat_id, mid in json.loads(kget(f"kakaomsg:{kid}", "[]")):
+        try:
+            await bot.send_message(chat_id, f"⏰ {CAFE_CHECK_TIME} 카페 확인: 아직 안 올리셨다면 위 글을 {name} '{cafe.BOARD}' 게시판에 올려 주세요. "
+                                            "올리셨으면 [올렸어요 ✅]를 눌러 주세요.", reply_to_message_id=mid)
+        except Exception as e:
+            log.info("cafe remind %s: %s", chat_id, e)
+    return True
+
+
+async def cafe_remind(ctx: ContextTypes.DEFAULT_TYPE):
+    """확인 시각이 지난 뒤 보낸 글: KAKAO_REMIND_MIN분 안에 [올렸어요 ✅]를 안 누르면 한 번 더"""
+    await cafe_nudge(ctx.bot, ctx.job.data)
+
+
+async def cafe_check(ctx: ContextTypes.DEFAULT_TYPE):
+    """매일 CAFE_CHECK_TIME (크림슨 12/13: 오전 10시) 카페 게시 확인. 안 올린 글은 다시 알리고, 글이 아직 없으면 사유를 알림"""
+    if kget("cafe_pause") == "1":
+        return
+    today = today_kst()
+    if not (is_trading(today) or today.weekday() == 5):
+        return
+    kid = f"{today:%Y%m%d}cafe"
+    state = kget(f"cafe:{kid}")
+    if not state:
+        await send_admins(ctx.bot, f"⏰ {CAFE_CHECK_TIME} 카페 확인: 오늘 카페에 올릴 결과 글이 아직 준비되지 않았습니다 "
+                                   "(전 거래일 실적 승인 전). 승인되면 바로 보내 드립니다.")
+    elif state != "skipped":
+        for c in cafe.ORDER:
+            await cafe_nudge(ctx.bot, f"{kid}{c}")
+    items, done, todo, _ = cafe_past_state()
+    if todo:
+        await send_admins(ctx.bot, cafe_past_report())
+
+
+async def cafe_first_notice(ctx: ContextTypes.DEFAULT_TYPE):
+    if kget("cafe_setup_sent") or not admin_ids():
+        return
+    kset("cafe_setup_sent", today_kst().isoformat())
+    await send_admins(ctx.bot, f"📌 네이버 카페 알림을 시작합니다. 거래일과 토요일 {CAFE_TIME}에 포켓닷컴 공식카페(kocana)에 올릴 글이 "
+                               "결과 카드 그림과 [제목] [본문]으로 옵니다. 올리신 뒤 [올렸어요 ✅]를 눌러 주세요. 매일 {CAFE_CHECK_TIME}에 올렸는지 확인해 드립니다. 명령: /cafe")
+
+
+async def cafe_job(ctx: ContextTypes.DEFAULT_TYPE):
+    if kget("cafe_pause") == "1":
+        return
+    today = today_kst()
+    kid = f"{today:%Y%m%d}cafe"
+    if kget(f"cafe:{kid}"):
+        return
+    posts, why = cafe_build(today)
+    if posts is None:
+        if why == "done":
+            kset(f"cafe:{kid}", "skipped")
+            return
+        if why == "pending":
+            h, m = (int(x) for x in KAKAO_RETRY_UNTIL.split(":"))
+            if dt.datetime.now(KST).time() < dt.time(h, m):
+                ctx.job_queue.run_once(cafe_job, 15 * 60, name="cafe:retry")
+            else:
+                kset(f"cafe:{kid}", "skipped")
+                await send_admins(ctx.bot, "네이버 카페: 전 거래일 실적 승인이 없어 오늘 글은 건너뜁니다. 승인 뒤 /cafe now 로 받으실 수 있습니다.")
+        return
+    kset(f"cafe:{kid}", "sent")
+    await cafe_send(ctx.bot, posts, kid)
+
+
+# 지난 기록 올리기 (크림슨 12/13): 실적 첫 공개일(11/19)부터 자동 알림 전까지의 일별 결과·주간 결산을 한 편씩 보내고
+# [올렸어요 ✅]를 누르면 다음 편을 보냄. 진행 상황은 매일 10:00 카페 확인 때 함께 알림.
+def cafe_past_state():
+    items = cafe.past_items(kakao_records())
+    c = cafe.ORDER[0] if cafe.ORDER else "kocana"
+    done = [it for it in items if kget(f"kakao:past{it[0]}{c}") == "posted"]
+    todo = [it for it in items if it not in done]
+    return items, done, todo, c
+
+
+def cafe_past_mark_all():
+    """크림슨이 12/13 지난 기록 21편(11/19~12/11 일별 + 주간 4편)을 모두 직접 올림: 한 번만 전부 올림으로 표시"""
+    if kget("cafe_past_marked_1213"):
+        return
+    items, done, todo, c = cafe_past_state()
+    for key, _, _ in todo:
+        kset(f"kakao:past{key}{c}", "posted")
+    kset("cafe_past_marked_1213", today_kst().isoformat())
+
+
+async def cafe_past_send(bot, n=1):
+    """아직 안 올린 지난 기록을 날짜순으로 n편 보냄. 보낸 편 수"""
+    items, done, todo, c = cafe_past_state()
+    if not todo:
+        if items:
+            await send_admins(bot, f"🎉 카페 지난 기록 {len(items)}편을 모두 올렸습니다. 이제 매일 결과 글만 올리시면 됩니다.")
+        return 0
+    recs = kakao_records()
+    sent_n = 0
+    for it in todo[:n]:
+        key, kind, day = it
+        card = os.path.join(HERE, "cafe_cards", f"past-{day}-{kind}.png")
+        os.makedirs(os.path.dirname(card), exist_ok=True)
+        title, body, card = cafe.past_post(it, recs, c, card)
+        kid = f"past{key}"
+        no = items.index(it) + 1
+        await send_admins(bot, f"🗂 카페 지난 기록 {no}/{len(items)} · {'주간 결산' if kind == 'weekly' else '일별 결과'} {day}\n"
+                               f"{cafe.CAFES[c]['url']} '{cafe.BOARD}' 게시판\n"
+                               + ("아래 그림을 저장해 본문 맨 위에 넣고, " if card else "")
+                               + f"[제목] [본문]을 복사해 올린 뒤 [올렸어요 ✅]를 누르면 다음 편이 옵니다.\n태그 칸(10개): {cafe.TAGS}")
+        sent = []
+        markup = KM([[B("올렸어요 ✅", callback_data=f"adm:kakao_ok:{kid}{c}")]])
+        for uid in admin_ids():
+            try:
+                if card:
+                    with open(card, "rb") as f:
+                        await bot.send_document(uid, f, filename=f"foket-{c}-{day}-{kind}.png")
+                await bot.send_message(uid, title)
+                m = await bot.send_message(uid, body, reply_markup=markup, disable_web_page_preview=True)
+                sent.append([m.chat_id, m.message_id])
+            except Exception as e:
+                log.warning("cafe past %s: %s", uid, e)
+        if sent:
+            kset(f"kakao:{kid}{c}", "sent")
+            kset(f"kakaomsg:{kid}{c}", json.dumps(sent))
+            kakao_group(sent)
+            sent_n += 1
+    return sent_n
+
+
+def cafe_past_report():
+    items, done, todo, c = cafe_past_state()
+    if not items:
+        return "지난 기록이 없습니다."
+    lines = [f"🗂 카페 지난 기록: {len(done)}/{len(items)}편 올림"]
+    if todo:
+        lines.append("남은 것: " + ", ".join(f"{d[5:].replace('-', '/')}{'(주간)' if k_ == 'weekly' else ''}" for _, k_, d in todo[:12])
+                     + (" …" if len(todo) > 12 else ""))
+        lines.append("/cafe past 로 다음 편 받기 (예: /cafe past 3)")
+    return "\n".join(lines)
+
+
+def cafe_stats():
+    with db() as c:
+        rows = c.execute("SELECT src, COUNT(*) n, SUM(trial_used) t, SUM(status='paid') p FROM users "
+                         "WHERE src IN ('kocana','cafe') GROUP BY src").fetchall()
+    by = {r["src"]: r for r in rows}
+    lines = ["📈 네이버 카페 성과 (이 글은 올리지 마세요)"]
+    for c in cafe.ORDER:
+        r = by.get(cafe.CAFES[c]["src"])
+        lines.append(f"{cafe.CAFES[c]['name']}: 봇에 온 분 {r['n'] if r else 0}명 · 무료 체험 {(r['t'] or 0) if r else 0}명 · 유료 {(r['p'] or 0) if r else 0}명")
+    return "\n".join(lines)
+
+
+async def cmd_cafe(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user is None or not is_admin_id(update.effective_user.id):
+        return
+    a = (ctx.args[0].lower() if ctx.args else "")
+    if a in ("off", "on"):
+        kset("cafe_pause", "1" if a == "off" else "0")
+        return await update.message.reply_text("카페 정기 알림을 멈췄습니다. /cafe on 으로 다시 켭니다." if a == "off" else "카페 정기 알림을 다시 켰습니다.")
+    if a == "stats":
+        return await update.message.reply_text(cafe_stats())
+    if a == "past":
+        b = ctx.args[1].lower() if len(ctx.args) > 1 else ""
+        if b in ("list", "목록"):
+            return await update.message.reply_text(cafe_past_report())
+        n = max(1, min(int(b), 10)) if b.isdigit() else 1
+        if not await cafe_past_send(ctx.bot, n):
+            return await update.message.reply_text(cafe_past_report())
+        return
+    if a == "now":
+        today = today_kst()
+        posts, why = cafe_build(today, force=True)
+        if posts is None:
+            return await update.message.reply_text("전 거래일 실적이 아직 승인 전입니다." if why == "pending" else "보낼 기록이 없습니다.")
+        return await cafe_send(ctx.bot, posts, f"{today:%Y%m%d}cafex{dt.datetime.now(KST):%H%M}")
+    state = "멈춤" if kget("cafe_pause") == "1" else "켜짐"
+    await update.message.reply_text("네이버 카페 알림 명령\n/cafe now — 오늘 카페 글을 지금 받기\n/cafe stats — 카페별 유입·체험·유료\n"
+                                    "/cafe past [n] — 지난 기록(11/19~) 다음 편 받기 · /cafe past list — 진행 상황\n"
+                                    f"/cafe off | on — 정기 알림 멈추기·다시 켜기\n\n정기 알림: {state} · 거래일·토요일 {CAFE_TIME} · 게시 확인 {CAFE_CHECK_TIME}")
+
+
 # ---------------------------------------------------------------- 실행
 async def main():
     if not TOKEN:
@@ -2246,6 +2562,7 @@ async def main():
     app.add_handler(CommandHandler("memberview", cmd_memberview))
     app.add_handler(CommandHandler("kakao", cmd_kakao))
     app.add_handler(CommandHandler("feed", cmd_feed))
+    app.add_handler(CommandHandler("cafe", cmd_cafe))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.CONTACT, on_contact))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
@@ -2253,9 +2570,20 @@ async def main():
     rh, rm = (int(x) for x in REC_TIME.split(":"))
     app.job_queue.run_daily(rec_job, time=dt.time(rh, rm, tzinfo=KST))
     app.job_queue.run_repeating(feed_watch_job, interval=60, first=120)
+    if MANAGER_BOT_TOKEN:
+        app.job_queue.run_repeating(manager_buttons_job, interval=3, first=10)
     for slot, hm in KAKAO_TIMES.items():           # 오픈채팅에 올릴 글을 Sean님께 (08:20 아침 결과 · 09:20 오전 안내 · 12:30 낮 · 토 주간 · 1일 월간)
         h, m = (int(x) for x in hm.split(":"))
         app.job_queue.run_daily(kakao_job, time=dt.time(h, m, tzinfo=KST), data=slot, name=f"kakao:{slot}")
+    CAFE_JQ["jq"] = app.job_queue
+    app.job_queue.run_once(cafe_first_notice, 90)
+    try:
+        cafe_past_mark_all()
+    except Exception as e:
+        log.warning("cafe past mark: %s", e)
+    ch, cm = (int(x) for x in CAFE_TIME.split(":"))
+    app.job_queue.run_daily(cafe_job, time=dt.time(ch, cm, tzinfo=KST), name="cafe")   # 카페에 올릴 글 (거래일 결과 · 토 주간)
+    app.job_queue.run_daily(cafe_check, time=_hm(CAFE_CHECK_TIME).replace(tzinfo=KST), name="cafe:check")   # 게시 확인 (매일 10:00)
     app.job_queue.run_once(kakao_first_setup, 60)   # 처음 배포 때 한 번: 첫 인사말·방 세팅 문구
 
     web_app = web.Application()

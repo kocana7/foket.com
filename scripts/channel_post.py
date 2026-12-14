@@ -103,8 +103,10 @@ def build(date, rows):
             "<b>10일 무료 체험으로 게시된 실적을 검증하십시오.</b>",
             "<b>Verify these results with a 10-day free trial.</b>",
             "👉 무료 체험·1:1 상담 Free trial & chat: https://t.me/foket_center_bot",
+            "🏠 홈페이지 Website: https://www.foket.com",
             "👉 전체 기록 Full record: https://www.foket.com/performance.html",
             "💬 오픈채팅 Open chat (KR): https://open.kakao.com/o/gyTDkSne",
+            "☕ 네이버 카페 Naver Cafe (KR): https://cafe.naver.com/kocana",
             "",
             "※ 신호 기준 1계약 결과이며 투자 참고용 정보입니다. 과거 결과가 미래 수익을 보장하지 않으며, 거래 책임은 이용자 본인에게 있습니다.",
             "※ Signal-based results per 1 contract, for reference only. Past results do not guarantee future returns; trading decisions are your own responsibility."]

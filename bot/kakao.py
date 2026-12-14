@@ -1,11 +1,11 @@
 """카카오 오픈채팅방에 올릴 글을 만듭니다 (마케팅팀 덜룩이 · 플랜 승인 12/2).
 
-Claude 와 봇은 카카오톡에 직접 올릴 수 없으므로, 봇이 정해진 시각에 이 글을 Sean님 텔레그램으로 보내고
-Sean님이 복사해 오픈채팅방에 붙여 넣습니다.
+Claude 와 봇은 카카오톡에 직접 올릴 수 없으므로, 봇이 정해진 시각에 이 글을 크림슨님 텔레그램으로 보내고
+크림슨님이 복사해 오픈채팅방에 붙여 넣습니다.
 
 - 08:20 (거래일) 아침 결과: 전 거래일 신호 결과 요약 (손실도 그대로)
 - 12:30 (거래일) 낮 한마디: 요일별로 바뀌는 짧은 글
-- 09:20 (거래일) 오전 안내: 무료 체험·1:1 상담 안내 (Sean 12/4: 저녁 20:30 → 오전 09:20, 슬롯 이름은 evening 그대로)
+- 09:20 (거래일) 오전 안내: 무료 체험·1:1 상담 안내 (크림슨 12/4: 저녁 20:30 → 오전 09:20, 슬롯 이름은 evening 그대로)
 - 토 10:00 주간 리포트, 매월 1일 10:00 월간 리포트
 
 표기 원칙: 1계약·신호 기준, 손실도 공개, 수익 보장·'누구나 번다' 표현 금지, 실시간 신호·포지션은 싣지 않음
@@ -14,12 +14,15 @@ Sean님이 복사해 오픈채팅방에 붙여 넣습니다.
   python3 kakao.py                 # 오늘 보낼 글 전부 화면에 출력 (확인용)
   python3 kakao.py 2026-12-05      # 그날 기준으로 출력
 """
+import re
 import datetime as dt, json, os
 
 BOT_LINK = "https://t.me/foket_center_bot?start=kakao"   # start=kakao: 오픈채팅에서 온 분을 따로 셈
 RECORD_LINK = "https://www.foket.com/performance.html"
 CHANNEL_LINK = "https://t.me/foketcenter"
 HOME_LINK = "https://www.foket.com"
+# 네이버 카페 (크림슨 12-13: 모든 홍보 글에 카페 안내 추가, kocana 하나로)
+CAFE_LINE = "네이버 카페 👉 https://cafe.naver.com/kocana"
 OPENCHAT_LINK = "https://open.kakao.com/o/gyTDkSne"
 SLOGAN = "어떤 천재의 트레이딩 로직도 AI의 무한 학습 실적결과를 이길 수 없습니다."
 DISCLAIMER = "※ 신호 기준 1계약 결과 · 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다."
@@ -88,7 +91,9 @@ def footer():
             "수익도 손실도 매일 그대로 공개합니다.",
             "10거래일 무료 체험으로 직접 확인해 보세요.",
             f"무료 체험·1:1 상담 👉 {BOT_LINK}",
+            f"홈페이지 👉 {HOME_LINK}",
             f"전체 기록 👉 {RECORD_LINK}",
+            CAFE_LINE,
             DISCLAIMER]
 
 
@@ -148,7 +153,7 @@ EVENING = [
 ]
 
 
-# 노후·정년·퇴직을 고민하는 분들께 건네는 위로 글 (Sean 12/3). 화·금 오전 안내 글을 대신함 (오픈채팅·텔레그램 채널·SNS 공통)
+# 노후·정년·퇴직을 고민하는 분들께 건네는 위로 글 (크림슨 12/3). 화·금 오전 안내 글을 대신함 (오픈채팅·텔레그램 채널·SNS 공통)
 # 원칙: '안정적 수익'처럼 수익을 약속하는 말 금지. 경쟁 창업만 고민하지 말고 기록을 직접 확인해 보시라는 권유.
 COMFORT_DISC = "※ 신호 기준 1계약 결과이며, 과거 결과가 미래 수익을 보장하지 않고, 선물·옵션은 원금 손실 위험이 큽니다. 투자 판단과 그 결과의 책임은 본인에게 있습니다."
 COMFORT = [
@@ -166,7 +171,7 @@ def comfort_text(d):
     return COMFORT[(week_no(d) * 2 + (d.weekday() == 4)) % len(COMFORT)] + "\n\n" + COMFORT_DISC
 
 
-# '주식만이 답일까?' 하락장 대응·헤지 관점 글 (Sean 12/3). 목 오전 안내 글을 대신함 (오픈채팅·텔레그램 채널·SNS 공통)
+# '주식만이 답일까?' 하락장 대응·헤지 관점 글 (크림슨 12/3). 목 오전 안내 글을 대신함 (오픈채팅·텔레그램 채널·SNS 공통)
 # 원칙: '선물이 더 안전하다' 금지. 하락장에서도 대응 수단이 있다·헤지에 쓰인다·알면 선택지가 넓어진다 수준. 위험 고지 필수.
 HEDGE = [
     f"📉 주식만이 과연 답일까요?\n\n글로벌 증시가 함께 내려앉는 날, 주식만 들고 있으면 기다리는 것 말고는 할 수 있는 게 많지 않습니다.\n\n선물은 하락에도 대응할 수 있고, 보유 자산의 하락 위험을 줄이는 헤지 수단으로도 쓰입니다. 제대로 알면 자산 관리의 선택지가 넓어집니다.\n\n포켓은 자동 시스템의 신호 결과를 손실일까지 매일 공개합니다.\n👉 전체 실적 {RECORD_LINK}",
@@ -193,14 +198,12 @@ def noon_text(d, records):
     if d.weekday() > 4:
         return None
     pool = NOON[d.weekday()]
-    return pool[week_no(d) % len(pool)]
+    return pool[week_no(d) % len(pool)] + "\n" + CAFE_LINE
 
 
 def evening_text(d):
-    c = comfort_text(d) or hedge_text(d)
-    if c:
-        return c
-    return EVENING[(week_no(d) * 5 + d.weekday()) % len(EVENING)]
+    c = comfort_text(d) or hedge_text(d) or EVENING[(week_no(d) * 5 + d.weekday()) % len(EVENING)]
+    return c + "\n" + CAFE_LINE
 
 
 # ---------------------------------------------------------------- 주간·월간
@@ -308,6 +311,27 @@ weekly_text = _tagged(weekly_text)
 monthly_text = _tagged(monthly_text)
 
 
+# ---------------------------------------------------------------- 홈페이지 링크 (크림슨 12/13 "모든 홍보 문구에 홈페이지")
+_HOME_RE = re.compile(r"https://www\.foket\.com(?![/\w.])")
+
+
+def with_home(text):
+    """링크가 있는 홍보 글에 홈페이지·네이버 카페 주소가 따로 없으면, 마지막 링크 줄 다음에 한 줄씩 넣음
+    (크림슨 12/13: 모든 홍보 문구에 홈페이지, 이어서 카페 안내)"""
+    if not text or "http" not in text:
+        return text
+    add = []
+    if not _HOME_RE.search(text):
+        add.append(f"🏠 홈페이지 👉 {HOME_LINK}")
+    if "cafe.naver.com/kocana" not in text:
+        add.append(CAFE_LINE)
+    if not add:
+        return text
+    lines = text.split("\n")
+    i = max(n for n, x in enumerate(lines) if "http" in x)
+    return "\n".join(lines[:i + 1] + add + lines[i + 1:])
+
+
 # ---------------------------------------------------------------- 다른 곳에 올릴 때 (텔레그램 채널 · SNS)
 def adapt(text, where):
     """오픈채팅용 글을 텔레그램 채널(where='channel')·SNS(where='sns')용으로 바꿈.
@@ -320,11 +344,11 @@ def adapt(text, where):
     if CHANNEL_LINK in t and where == "channel":
         t = t.replace("☀️ 매일 결과를 텔레그램으로도 받아 보세요.\n\n포켓 텔레그램 채널에 매일 아침 전날 결과가 올라옵니다.\n👉 " + CHANNEL_LINK,
                       "☀️ 카카오 오픈채팅방에서도 매일 결과를 나눕니다.\n\n편하게 들어와 질문도 남겨 주세요.\n👉 " + OPENCHAT_LINK)
-    return t
+    return with_home(t)
 
 
 # ---------------------------------------------------------------- 방 세팅 (처음 1회)
-GREETING = """안녕하세요, 포켓닷컴 Sean입니다 😊
+GREETING = """안녕하세요, 포켓닷컴 크림슨입니다 😊
 
 그동안 조용했던 방에 오랜만에 인사드립니다.
 말없이 오래 기다려 주신 여러분, 정말 감사합니다 🙏
@@ -347,19 +371,20 @@ GREETING = """안녕하세요, 포켓닷컴 Sean입니다 😊
 
 무료 체험·1:1 상담 👉 {bot}
 전체 기록 👉 {record}
+{cafe}
 
 앞으로 매일 찾아뵙겠습니다. 잘 부탁드립니다! 🙌
 
-※ 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다.""".format(slogan=SLOGAN, bot=BOT_LINK, record=RECORD_LINK)
+※ 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다.""".format(slogan=SLOGAN, bot=BOT_LINK, record=RECORD_LINK, cafe=CAFE_LINE)
 
 
 def setup_texts():
     return [
-        ("첫 인사말 (Sean 12/2 요청)", GREETING),
+        ("첫 인사말 (크림슨 12/2 요청)", GREETING),
         ("방 이름", "포켓 시그널 | 해외선물·코스피200 매일 손익 공개"),
         ("해시태그 (방 설정, 최대 5개)", "해외선물, 주식, 주식선물, etf, 코스피200"),
         ("방 소개", f"\"{SLOGAN}\"\n포켓 자동 시스템의 신호 결과를 매일 아침 손실까지 그대로 공개합니다.\n"
-                   f"무료 체험 10거래일 · 1:1 상담: 텔레그램 포켓 봇"),
+                   f"무료 체험 10거래일 · 1:1 상담: 텔레그램 포켓 봇\n공식 카페: cafe.naver.com/kocana"),
         ("공지 (고정)", "📌 포켓 시그널 오픈채팅방 안내\n\n"
                       "• 매일 아침 전 거래일 신호 결과(1계약 기준)를 손실까지 그대로 올립니다\n"
                       "• 실시간 매수·매도 신호는 이 방이 아니라 텔레그램 포켓 봇에서만 보내 드립니다\n"
@@ -367,13 +392,17 @@ def setup_texts():
                       "• 서로 존중해 주세요\n\n"
                       f"무료 체험 10거래일·1:1 상담 👉 {BOT_LINK}\n"
                       f"전체 기록 👉 {RECORD_LINK}\n"
-                      f"텔레그램 채널 👉 {CHANNEL_LINK}\n\n"
+                      f"텔레그램 채널 👉 {CHANNEL_LINK}\n"
+                      f"{CAFE_LINE}\n"
+                      f"홈페이지 👉 {HOME_LINK}\n\n"
                       "※ 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다. 거래 판단과 책임은 본인에게 있습니다."),
         ("입장 환영 메시지 (방장봇)", "반갑습니다! 포켓 시그널 방입니다 👋\n매일 아침 전날 결과가 올라옵니다.\n"
-                               f"무료 체험·1:1 상담은 여기서 👉 {BOT_LINK}"),
+                               f"무료 체험·1:1 상담은 여기서 👉 {BOT_LINK}\n"
+                               f"실적·공지·ROF 교육은 공식 카페에서 👉 https://cafe.naver.com/kocana"),
         ("키워드 자동응답: 체험", f"무료 체험은 10거래일, 텔레그램 포켓 봇에서 바로 신청됩니다 👉 {BOT_LINK}"),
         ("키워드 자동응답: 가격", f"유료 이용권은 20거래일 50만원입니다. 먼저 10거래일 무료 체험으로 확인해 보세요 👉 {BOT_LINK}"),
         ("키워드 자동응답: 실적", f"전체 기록은 홈페이지에서 날짜별로 볼 수 있습니다 👉 {RECORD_LINK}"),
+        ("키워드 자동응답: 카페", "포켓닷컴 공식 카페에서 매일 실적·공지·ROF 교육을 보실 수 있습니다 👉 https://cafe.naver.com/kocana"),
     ]
 
 
