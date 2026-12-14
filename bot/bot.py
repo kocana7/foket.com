@@ -951,9 +951,39 @@ def feed_save(force=False):
         log.warning("feed_save: %s", e)
 
 
+def src_family(src):
+    """엑셀 파일 이름에서 숫자·확장자를 뺀 이름. '통합5.xlsm' 과 '통합6.xlsm' 은 같은 파일(이름만 바뀜)로 봄."""
+    base = re.sub(r"\.xl\w*$", "", str(src or "").strip(), flags=re.I)
+    return re.sub(r"[\d\s_\-().]+", "", base).lower()
+
+
+def feed_forget_renamed(src, now_dt):
+    """새 이름의 엑셀 파일이 처음 들어오면, 같은 파일의 예전 이름(숫자만 다른 이름)은 감시 목록에서 뺌.
+    예: '통합5' → '통합6', '키움8' → '키움9' 으로 바뀌면 예전 이름에 대한 '표가 안 들어옵니다' 알림이 계속 오지 않게."""
+    fam = src_family(src)
+    if not fam or src in SRC_SEEN:
+        return []
+    # 예전 이름이 아직 표를 보내는 중(2분 안)이면 두 파일을 함께 켠 것이므로 그대로 둠
+    gone = [s for s, at in list(SRC_SEEN.items())
+            if s != src and src_family(s) == fam and (now_dt - at).total_seconds() > 120]
+    for s in gone:
+        SRC_SEEN.pop(s, None)
+        SRC_DOWN.discard(s)
+        FEED_REMINDED.pop(s, None)
+        SRC_DAILY.pop(s, None)
+    return gone
+
+
 async def feed_mark_seen(app, src, now_dt):
-    """엑셀 표가 들어올 때마다: 끊겼던 파일이면 복구 알림."""
+    """엑셀 표가 들어올 때마다: 끊겼던 파일이면 복구 알림. 이름이 바뀐 파일이면 예전 이름은 감시에서 뺌."""
     feed_load()
+    gone = feed_forget_renamed(src, now_dt)
+    if gone:
+        await alert_admin(app, f"rename:{src}", f"ℹ️ 엑셀 파일 이름이 바뀌었습니다: '{', '.join(gone)}' → '{src}'. "
+                          "새 이름으로 계속 지켜봅니다 (예전 이름 끊김 알림은 이제 오지 않습니다).", once_per_day=False)
+        SRC_SEEN[src] = now_dt
+        feed_save(force=True)
+        return
     if src in SRC_DOWN:
         SRC_DOWN.discard(src)
         FEED_REMINDED.pop(src, None)
