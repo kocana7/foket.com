@@ -1887,6 +1887,7 @@ async def rec_job(ctx: ContextTypes.DEFAULT_TYPE):
 # Claude 루틴이 보고 봇(foket_manager_bot)으로 카페·오픈채팅 초안과 [올렸어요 ✅] 버튼을 보낸다.
 # 그 봇은 상시 서버가 없어 버튼이 바로 반응하지 않으므로, 여기서 몇 초마다 눌림을 읽어 바로 답한다.
 # offset 을 넘기지 않아 눌림 기록은 텔레그램에 24시간 남고, Claude 루틴(confirm.py)이 10시에 다시 읽어 기록한다.
+# allowed_updates 는 봇에 저장되므로 크림슨 답장(message)도 함께 받도록 둔다 (안 그러면 답장이 버려짐).
 MANAGER_BOT_TOKEN = os.environ.get("MANAGER_BOT_TOKEN", "")
 MANAGER_SEEN = set()
 
@@ -1896,7 +1897,7 @@ async def manager_buttons_job(ctx: ContextTypes.DEFAULT_TYPE):
     api = f"https://api.telegram.org/bot{MANAGER_BOT_TOKEN}/"
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
-            async with s.post(api + "getUpdates", json={"timeout": 0, "allowed_updates": ["callback_query"]}) as r:
+            async with s.post(api + "getUpdates", json={"timeout": 0, "allowed_updates": ["callback_query", "message", "my_chat_member"]}) as r:
                 res = (await r.json()).get("result", [])
             for u in res:
                 q = u.get("callback_query") or {}
