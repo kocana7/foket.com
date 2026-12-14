@@ -958,12 +958,12 @@ def src_family(src):
 
 
 def feed_forget_renamed(src, now_dt):
-    """새 이름의 엑셀 파일이 처음 들어오면, 같은 파일의 예전 이름(숫자만 다른 이름)은 감시 목록에서 뺌.
-    예: '통합5' → '통합6', '키움8' → '키움9' 으로 바뀌면 예전 이름에 대한 '표가 안 들어옵니다' 알림이 계속 오지 않게."""
+    """같은 엑셀 파일의 예전 이름(숫자만 다른 이름)은 감시 목록에서 뺌.
+    예: '통합5' → '통합6', '키움8' → '키움9'. 새 이름이 봇 재시작 전부터 들어오고 있었어도 정리되게,
+    새 이름이 처음인지와 관계없이 매번 확인함. 예전 이름이 아직 표를 보내는 중(2분 안)이면 두 파일을 함께 켠 것이므로 그대로 둠."""
     fam = src_family(src)
-    if not fam or src in SRC_SEEN:
+    if not fam:
         return []
-    # 예전 이름이 아직 표를 보내는 중(2분 안)이면 두 파일을 함께 켠 것이므로 그대로 둠
     gone = [s for s, at in list(SRC_SEEN.items())
             if s != src and src_family(s) == fam and (now_dt - at).total_seconds() > 120]
     for s in gone:
@@ -974,16 +974,39 @@ def feed_forget_renamed(src, now_dt):
     return gone
 
 
+# 더 이상 쓰지 않는 엑셀 파일 이름(확장자 빼고). 이 이름은 감시하지 않고 끊김 알림도 보내지 않음 (2026-12-14 크림슨 지시)
+FEED_IGNORE = {x.strip().lower() for x in os.environ.get("FEED_IGNORE", "통합5,키움8").split(",") if x.strip()}
+
+
+def feed_ignored(src):
+    base = re.sub(r"\.xl\w*$", "", str(src or "").strip(), flags=re.I).strip().lower()
+    return base in FEED_IGNORE
+
+
+def feed_forget_all_renamed(now_dt):
+    """감시 목록 전체에서: 같은 계열의 더 최근 파일이 있으면 예전 이름은 뺌."""
+    gone = [s for s in list(SRC_SEEN) if feed_ignored(s)]
+    for s in gone:
+        SRC_SEEN.pop(s, None)
+        SRC_DOWN.discard(s)
+        FEED_REMINDED.pop(s, None)
+        SRC_DAILY.pop(s, None)
+    for src, at in sorted(SRC_SEEN.items(), key=lambda x: x[1], reverse=True):
+        if src in SRC_SEEN and (now_dt - at).total_seconds() <= 120:
+            gone += feed_forget_renamed(src, now_dt)
+    return gone
+
+
 async def feed_mark_seen(app, src, now_dt):
     """엑셀 표가 들어올 때마다: 끊겼던 파일이면 복구 알림. 이름이 바뀐 파일이면 예전 이름은 감시에서 뺌."""
     feed_load()
+    if feed_ignored(src):      # 쓰지 않는 예전 파일: 감시하지 않음
+        return
     gone = feed_forget_renamed(src, now_dt)
     if gone:
         await alert_admin(app, f"rename:{src}", f"ℹ️ 엑셀 파일 이름이 바뀌었습니다: '{', '.join(gone)}' → '{src}'. "
                           "새 이름으로 계속 지켜봅니다 (예전 이름 끊김 알림은 이제 오지 않습니다).", once_per_day=False)
-        SRC_SEEN[src] = now_dt
         feed_save(force=True)
-        return
     if src in SRC_DOWN:
         SRC_DOWN.discard(src)
         FEED_REMINDED.pop(src, None)
@@ -1009,7 +1032,7 @@ async def feed_watch_job(ctx: ContextTypes.DEFAULT_TYPE):
     끊김은 한 번 알리고, 이어지면 FEED_REMIND_MIN분마다 다시 알림. 다시 들어오면 복구 알림(http_position)."""
     feed_load()
     now = dt.datetime.now(KST)
-    changed = False
+    changed = bool(feed_forget_all_renamed(now))   # 이름이 바뀐 예전 엑셀 파일은 끊김 알림 없이 정리
     for src, at in list(SRC_SEEN.items()):
         if (now - at).days >= FEED_FORGET_DAYS:
             SRC_SEEN.pop(src, None)
