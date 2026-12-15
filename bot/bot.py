@@ -2099,6 +2099,9 @@ KAKAO_TIMES = dict(x.split("=", 1) for x in os.environ.get(
     "KAKAO_TIMES", "morning=08:20,noon=12:30,evening=09:20,weekly=10:00,monthly=10:00").split(",") if "=" in x)
 KAKAO_CHANNEL_SLOTS = [x for x in os.environ.get("KAKAO_CHANNEL_SLOTS", "noon,evening,weekly,monthly").split(",") if x]
 KAKAO_NO_CONFIRM = [x for x in os.environ.get("KAKAO_NO_CONFIRM", "").split(",") if x]
+# 오픈채팅에 올릴 글을 며칠(거래일)에 한 번만 보낼지. 텔레그램 채널 자동 게시는 매일 그대로 (크림슨 12/15: 오전 안내 3일에 한 번)
+KAKAO_EVERY = {k: int(v) for k, v in (x.split("=", 1) for x in os.environ.get(
+    "KAKAO_EVERY", "evening=3").split(",") if "=" in x)}
 KAKAO_REMIND_MIN = int(os.environ.get("KAKAO_REMIND_MIN", "30"))
 KAKAO_RETRY_UNTIL = os.environ.get("KAKAO_RETRY_UNTIL", "11:00")    # 아침 결과: 실적 승인 전이면 이 시각까지 15분마다 다시 확인
 RECORDS_PATH = os.environ.get("RECORDS_PATH", "/var/www/foket/public/records.json")
@@ -2174,6 +2177,20 @@ def kakao_build(slot, today, force=False):
     return None, "skip"
 
 
+def kakao_due(slot, today):
+    """오픈채팅에 올릴 차례인가: 마지막으로 보낸 날부터 KAKAO_EVERY 거래일이 지났으면 True."""
+    n = KAKAO_EVERY.get(slot, 1)
+    if n <= 1:
+        return True
+    d, k = today, 0
+    while k < n - 1:                     # 직전 n-1 거래일 안에 보낸 적이 있으면 아직 아님
+        d = prev_trading(d)
+        k += 1
+        if kget(f"kakao:{d:%Y%m%d}{slot}") in ("sent", "posted", "info"):
+            return False
+    return True
+
+
 def kakao_group(sent):
     """여러 관리자 계정에 보낸 같은 글: 한쪽에서 버튼을 누르면 다른 쪽도 처리됨 (claim_button)"""
     if len(sent) < 2:
@@ -2239,6 +2256,9 @@ async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
         except Exception as e:
             log.warning("kakao channel post: %s", e)
             await send_admins(ctx.bot, f"텔레그램 채널 자동 게시 실패({KAKAO_LABEL.get(slot, slot)}): {e}")
+    if not kakao_due(slot, today):   # 채널에는 올렸고, 오픈채팅은 이번 차례가 아님 (KAKAO_EVERY)
+        kset(f"kakao:{kid}", "rest")
+        return
     if slot in KAKAO_NO_CONFIRM:     # 오픈채팅에 올리지 않는 글: 확인 버튼·다시 알림 없음 (기본 없음. 저녁 안내는 12/4에 09:20 오전 안내로 바뀜)
         kset(f"kakao:{kid}", "info")
         await kakao_send(ctx.bot, slot, text, kid, button=False)
