@@ -2207,10 +2207,16 @@ async def kakao_send(bot, slot, text, kid, button=True, title=None):
     head = (f"🔔 {title or KAKAO_LABEL.get(slot, slot)} · 오픈채팅에 올릴 글\n"
             "바로 아래 글을 길게 눌러 복사 → 오픈채팅방에 붙여 넣기" + (" → [올렸어요 ✅]" if button else ""))
     markup = KM([[B("올렸어요 ✅", callback_data=f"adm:kakao_ok:{kid}")]]) if button else None
+    card = kakao_card(slot) if slot in ("morning", "weekly") else None   # 결과 카드 그림도 함께 (크림슨 12/17)
+    if card:
+        head += "\n같은 결과 카드 그림도 저장해 함께 올려 주세요."
     sent = []
     for uid in admin_ids():
         try:
             await bot.send_message(uid, head)
+            if card:
+                with open(card, "rb") as f:
+                    await bot.send_photo(uid, f)
             m = await bot.send_message(uid, text, reply_markup=markup, disable_web_page_preview=True)
             sent.append([m.chat_id, m.message_id])
         except Exception as e:
@@ -2220,6 +2226,21 @@ async def kakao_send(bot, slot, text, kid, button=True, title=None):
         kset(f"kakao:{kid}", "sent")
         kakao_group(sent)
     return sent
+
+
+def kakao_card(slot):
+    """오픈채팅 아침 결과·주간 결산에 붙일 카드 그림 (카페 글과 같은 그림). 경로 또는 None"""
+    try:
+        today = today_kst()
+        recs = kakao_records()
+        if slot == "weekly" or today.weekday() == 5:
+            return cafe.build_card(today, recs, cafe_card_path(today))
+        day = prev_trading(today).isoformat()
+        rows = kakao_day_rows(day, recs)
+        return cafe.build_card(today, recs, cafe_card_path(today), day_rows=rows, prev_day=day) if rows else None
+    except Exception as e:
+        log.warning("kakao card: %s", e)
+        return None
 
 
 async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
@@ -2390,6 +2411,8 @@ def cafe_card_path(today):
 
 async def cafe_send(bot, posts, kid):
     card = posts.get("_card")
+    if not card:   # 그림을 못 만들면 조용히 글만 가던 것을 알림으로 (크림슨 12/17)
+        await send_admins(bot, f"⚠️ 카페 결과 카드 그림을 만들지 못했습니다: {cafe.LAST_CARD_ERROR or '기록 없음'}")
     for c in cafe.ORDER:
         if c not in posts:
             continue
