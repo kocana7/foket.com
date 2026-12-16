@@ -173,7 +173,9 @@ def build(today, records, day_rows=None, prev_day=None, cafe="kocana"):
 
 
 # ---------------------------------------------------------------- 결과 카드 이미지 (본문 맨 위 · 카페 목록 썸네일)
-FONT_DIRS = ["/usr/share/fonts/opentype/noto", "/usr/share/fonts/noto-cjk", "/usr/share/fonts/truetype/noto"]
+FONT_DIRS = ["/usr/share/fonts/opentype/noto", "/usr/share/fonts/noto-cjk", "/usr/share/fonts/truetype/noto",
+             "/usr/share/fonts/google-noto-cjk", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")]
+LAST_CARD_ERROR = ""   # 마지막으로 카드를 못 만든 이유 (봇이 관리자에게 알림)
 
 
 def _font(size, bold=False):
@@ -236,6 +238,8 @@ def card_png(title, sub, items, path):
         img.save(path, "PNG", optimize=True)
         return path
     except Exception as e:                                          # Pillow·글꼴이 없으면 글만
+        global LAST_CARD_ERROR
+        LAST_CARD_ERROR = f"{type(e).__name__}: {e}"
         print("cafe card:", e)
         return None
 
