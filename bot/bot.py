@@ -1964,6 +1964,10 @@ async def manager_buttons_job(ctx: ContextTypes.DEFAULT_TYPE):
                     continue
                 if kind == "mb":
                     note, label = "기록했습니다. 감사합니다 ✅", "✅ 확인 완료"
+                    parts = data.split(":")
+                    if pick in KAKAO_PRE_KEYS and len(parts) == 3:   # 오픈채팅 시황·뉴스·이야기를 올림 → 실적 결과 글 차례 (크림슨 12/18)
+                        kset(f"kakao_pre:{parts[2].replace('-', '')}", pick)
+                        ctx.job_queue.run_once(kakao_job, 5, data="morning", name="kakao:morning:after")
                 else:
                     note = "주제 확인했습니다 ✅"
                     label = "✅ 직접 답장으로 보내 주세요" if pick == "0" else f"✅ {pick}번 주제로 작성합니다"
@@ -2103,6 +2107,8 @@ KAKAO_NO_CONFIRM = [x for x in os.environ.get("KAKAO_NO_CONFIRM", "").split(",")
 KAKAO_EVERY = {k: int(v) for k, v in (x.split("=", 1) for x in os.environ.get(
     "KAKAO_EVERY", "evening=3").split(",") if "=" in x)}
 KAKAO_REMIND_MIN = int(os.environ.get("KAKAO_REMIND_MIN", "30"))
+KAKAO_PRE_KEYS = ("kakao", "news_k", "story_k", "think_k")   # 보고 봇 [올렸어요 ✅] 중 오픈채팅 글 (시황·출근길 뉴스·이야기·생각)
+KAKAO_AFTER_UNTIL = os.environ.get("KAKAO_AFTER_UNTIL", "10:00")  # 아침 결과: 위 글을 올린 뒤 보냄. 이 시각까지 안 올리면 그냥 보냄
 KAKAO_RETRY_UNTIL = os.environ.get("KAKAO_RETRY_UNTIL", "11:00")    # 아침 결과: 실적 승인 전이면 이 시각까지 15분마다 다시 확인
 RECORDS_PATH = os.environ.get("RECORDS_PATH", "/var/www/foket/public/records.json")
 KAKAO_LABEL = {"morning": "☀️ 아침 결과", "noon": "💡 낮 한마디", "evening": "☀️ 오전 안내",
@@ -2251,6 +2257,15 @@ async def kakao_job(ctx: ContextTypes.DEFAULT_TYPE):
     kid = f"{today:%Y%m%d}{slot}"
     if kget(f"kakao:{kid}"):
         return
+    if slot == "morning" and not kget(f"kakao_pre:{today:%Y%m%d}"):
+        # 오픈채팅에 출근길 뉴스·재미있는 이야기(또는 시황)를 먼저 올린 뒤에 실적 결과 글 (크림슨 12/18)
+        until = _hm(KAKAO_AFTER_UNTIL)
+        now = dt.datetime.now(KST)
+        if now.time() < until:
+            wait = (dt.datetime.combine(today, until, tzinfo=KST) - now).total_seconds()
+            if not ctx.job_queue.get_jobs_by_name("kakao:morning:until"):
+                ctx.job_queue.run_once(kakao_job, max(5, wait), data="morning", name="kakao:morning:until")
+            return
     text, why = kakao_build(slot, today)
     if text is None:
         if why == "pending":
