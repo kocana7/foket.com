@@ -2964,8 +2964,8 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
           </a>
           <p class="ftagline" data-i18n="footer.tagline">어떤 천재의 트레이딩 로직도 AI의 무한 학습 실적결과를 이길 수 없습니다.</p>
           <div class="slinks">
-            <a href="https://t.me/foket_center_bot" target="_blank" rel="noopener noreferrer" class="slink"
-              title="Telegram" data-tg="channel"><i class="fab fa-telegram-plane"></i></a>
+            <a href="https://t.me/foketcenter" target="_blank" rel="noopener noreferrer" class="slink"
+              title="텔레그램 채널 (매일 결과)" data-tg="channel"><i class="fab fa-telegram-plane"></i></a>
             <a href="https://www.youtube.com/@foketkr" target="_blank" rel="noopener noreferrer" class="slink" title="YouTube"><svg viewBox="0 0 28 20" width="22" height="16" style="vertical-align:-3px;" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#FF0000"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg></a>
             <a href="https://cafe.naver.com/kocana" target="_blank" rel="noopener noreferrer" class="slink" title="네이버 카페 (포켓닷컴 공식 카페)"><svg viewBox="0 0 20 20" width="18" height="18" style="vertical-align:-3px;" aria-hidden="true"><rect width="20" height="20" rx="4" fill="#03C75A"/><path d="M5.5 5h3l3 4.6V5h3v10h-3l-3-4.6V15h-3z" fill="#fff"/></svg></a>
           </div>
@@ -2985,7 +2985,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         <div>
           <div class="fhead" data-i18n="footer.follow_us">소셜 미디어</div>
           <div class="flinks">
-            <a href="https://t.me/foket_center_bot" target="_blank" rel="noopener noreferrer" data-tg="channel">Telegram</a>
+            <a href="https://t.me/foketcenter" target="_blank" rel="noopener noreferrer" data-tg="channel"><i class="fab fa-telegram-plane" style="margin-right:7px;color:#29a9eb;"></i>Telegram 채널</a>
             <a href="https://www.youtube.com/@foketkr" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 28 20" width="20" height="14" style="vertical-align:-3px;margin-right:7px;" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#FF0000"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>YouTube (한국어)</a>
             <a href="https://www.youtube.com/@foket.global" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 28 20" width="20" height="14" style="vertical-align:-3px;margin-right:7px;" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#FF0000"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>YouTube (English)</a>
             <a href="https://cafe.naver.com/kocana" target="_blank" rel="noopener noreferrer" data-cafe="kocana"><svg viewBox="0 0 20 20" width="16" height="16" style="vertical-align:-3px;margin-right:7px;" aria-hidden="true"><rect width="20" height="20" rx="4" fill="#03C75A"/><path d="M5.5 5h3l3 4.6V5h3v10h-3l-3-4.6V15h-3z" fill="#fff"/></svg>포켓닷컴 공식 카페</a>
@@ -4100,7 +4100,8 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         } catch(e) { try { const ls = localStorage.getItem('fk_settings'); if (ls) cfg = JSON.parse(ls); } catch(e2) {} }
         const okTg = function(u, d) { return (u && !/foketsignal_lobby/i.test(u)) ? u : d; };
         const botUrl = okTg(cfg.telegram_bot, 'https://t.me/foket_center_bot');
-        const chUrl = okTg(cfg.telegram_channel, 'https://t.me/foket_center_bot');
+        // 채널 링크는 공개 채널 foketcenter (크림슨 12-18). 관리자 설정에 봇 주소가 들어 있으면 무시
+        const chUrl = (cfg.telegram_channel && !/foket_center_bot/i.test(cfg.telegram_channel)) ? okTg(cfg.telegram_channel, 'https://t.me/foketcenter') : 'https://t.me/foketcenter';
         document.querySelectorAll('[data-tg="free"], [data-tg="vip"]').forEach(function(el) { el.href = botUrl; });
         document.querySelectorAll('[data-tg="channel"]').forEach(function(el) { el.href = chUrl; });
         const ht = document.getElementById('tgHandleText');
