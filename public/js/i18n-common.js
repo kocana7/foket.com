@@ -89,12 +89,12 @@
   }
 
   /* Telegram links. [data-tg="free"] = inquiry buttons -> support bot (admin telegram_bot, default foket_center_bot).
-     [data-tg="channel"] = notice channel (admin telegram_channel, default foket_center_bot).
+     [data-tg="channel"] = public channel (admin telegram_channel, default foketcenter; a bot URL there is ignored).
      The retired foketsignal_Lobby room is never used. */
-  var TG_BOT = 'https://t.me/foket_center_bot', TG_CHANNEL = 'https://t.me/foket_center_bot';
+  var TG_BOT = 'https://t.me/foket_center_bot', TG_CHANNEL = 'https://t.me/foketcenter';
   function okUrl(u, d) { return (u && !/foketsignal_lobby/i.test(u)) ? u : d; }
   function tgUrl(cfg) { return okUrl(cfg && cfg.telegram_bot, TG_BOT); }
-  function channelUrl(cfg) { return okUrl(cfg && cfg.telegram_channel, TG_CHANNEL); }
+  function channelUrl(cfg) { var u = cfg && cfg.telegram_channel; return (u && /foket_center_bot/i.test(u)) ? TG_CHANNEL : okUrl(u, TG_CHANNEL); }
   function applyTg(cfg) {
     var u = tgUrl(cfg), c = channelUrl(cfg);
     document.querySelectorAll('[data-tg="free"]').forEach(function (el) { el.href = u; });

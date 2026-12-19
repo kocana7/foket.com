@@ -24,6 +24,8 @@ HOME_LINK = "https://www.foket.com"
 # 네이버 카페 (크림슨 12-13: 모든 홍보 글에 카페 안내 추가, kocana 하나로)
 CAFE_LINE = "네이버 카페 👉 https://cafe.naver.com/kocana"
 OPENCHAT_LINK = "https://open.kakao.com/o/gyTDkSne"
+# 텔레그램 채널 (크림슨 12-18: 모든 홍보 글에 텔레그램 채널 안내 추가)
+CHANNEL_LINE = f"📢 텔레그램 채널 (매일 결과) 👉 {CHANNEL_LINK}"
 SLOGAN = "어떤 천재의 트레이딩 로직도 AI의 무한 학습 실적결과를 이길 수 없습니다."
 DISCLAIMER = "※ 신호 기준 1계약 결과 · 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다."
 
@@ -315,9 +317,10 @@ monthly_text = _tagged(monthly_text)
 _HOME_RE = re.compile(r"https://www\.foket\.com(?![/\w.])")
 
 
-def with_home(text):
-    """링크가 있는 홍보 글에 홈페이지·네이버 카페 주소가 따로 없으면, 마지막 링크 줄 다음에 한 줄씩 넣음
-    (크림슨 12/13: 모든 홍보 문구에 홈페이지, 이어서 카페 안내)"""
+def with_home(text, channel=True):
+    """링크가 있는 홍보 글에 홈페이지·네이버 카페·텔레그램 채널 주소가 따로 없으면, 마지막 링크 줄 다음에 한 줄씩 넣음
+    (크림슨 12/13: 모든 홍보 문구에 홈페이지, 이어서 카페 안내 · 12/18: 텔레그램 채널 안내도)
+    channel=False: 텔레그램 채널 자신에 올리는 글이라 채널 안내를 넣지 않음"""
     if not text or "http" not in text:
         return text
     add = []
@@ -325,6 +328,8 @@ def with_home(text):
         add.append(f"🏠 홈페이지 👉 {HOME_LINK}")
     if "cafe.naver.com/kocana" not in text:
         add.append(CAFE_LINE)
+    if channel and "t.me/foketcenter" not in text:
+        add.append(CHANNEL_LINE)
     if not add:
         return text
     lines = text.split("\n")
@@ -344,7 +349,7 @@ def adapt(text, where):
     if CHANNEL_LINK in t and where == "channel":
         t = t.replace("☀️ 매일 결과를 텔레그램으로도 받아 보세요.\n\n포켓 텔레그램 채널에 매일 아침 전날 결과가 올라옵니다.\n👉 " + CHANNEL_LINK,
                       "☀️ 카카오 오픈채팅방에서도 매일 결과를 나눕니다.\n\n편하게 들어와 질문도 남겨 주세요.\n👉 " + OPENCHAT_LINK)
-    return with_home(t)
+    return with_home(t, channel=(where != "channel"))
 
 
 # ---------------------------------------------------------------- 방 세팅 (처음 1회)
@@ -384,7 +389,7 @@ def setup_texts():
         ("방 이름", "포켓 시그널 | 해외선물·코스피200 매일 손익 공개"),
         ("해시태그 (방 설정, 최대 5개)", "해외선물, 주식, 주식선물, etf, 코스피200"),
         ("방 소개", f"\"{SLOGAN}\"\n포켓 자동 시스템의 신호 결과를 매일 아침 손실까지 그대로 공개합니다.\n"
-                   f"무료 체험 10거래일 · 1:1 상담: 텔레그램 포켓 봇\n공식 카페: cafe.naver.com/kocana"),
+                   f"무료 체험 10거래일 · 1:1 상담: 텔레그램 포켓 봇\n공식 카페: cafe.naver.com/kocana\n텔레그램 채널: t.me/foketcenter"),
         ("공지 (고정)", "📌 포켓 시그널 오픈채팅방 안내\n\n"
                       "• 매일 아침 전 거래일 신호 결과(1계약 기준)를 손실까지 그대로 올립니다\n"
                       "• 실시간 매수·매도 신호는 이 방이 아니라 텔레그램 포켓 봇에서만 보내 드립니다\n"
@@ -398,7 +403,8 @@ def setup_texts():
                       "※ 투자 참고용 정보이며 과거 결과가 미래 수익을 보장하지 않습니다. 거래 판단과 책임은 본인에게 있습니다."),
         ("입장 환영 메시지 (방장봇)", "반갑습니다! 포켓 시그널 방입니다 👋\n매일 아침 전날 결과가 올라옵니다.\n"
                                f"무료 체험·1:1 상담은 여기서 👉 {BOT_LINK}\n"
-                               f"실적·공지·ROF 교육은 공식 카페에서 👉 https://cafe.naver.com/kocana"),
+                               f"실적·공지·ROF 교육은 공식 카페에서 👉 https://cafe.naver.com/kocana\n"
+                               f"매일 결과는 텔레그램 채널에서도 👉 {CHANNEL_LINK}"),
         ("키워드 자동응답: 체험", f"무료 체험은 10거래일, 텔레그램 포켓 봇에서 바로 신청됩니다 👉 {BOT_LINK}"),
         ("키워드 자동응답: 가격", f"유료 이용권은 20거래일 50만원입니다. 먼저 10거래일 무료 체험으로 확인해 보세요 👉 {BOT_LINK}"),
         ("키워드 자동응답: 실적", f"전체 기록은 홈페이지에서 날짜별로 볼 수 있습니다 👉 {RECORD_LINK}"),
