@@ -5,7 +5,7 @@ Claude 와 봇은 네이버 카페(kocana · rof114)에 직접 올릴 수 없으
 운영 카페 (크림슨 12/13): kocana "포켓닷컴 공식카페" 하나, 게시판 "포켓 시그널 기록". 게시 확인은 매일 10:00. rof114 는 kocana 로 옮겼다는 안내만 남김.
 
 - 거래일: 전 거래일 신호 결과 글 (손실도 그대로). 화·금은 노후·퇴직 위로 글, 목은 하락장 대응 글을 끝에 덧붙임
-- 토요일: 주간 결산 글
+- 토요일: 금요일 결과 글 + 주간 결산 글 (따로 두 편, 크림슨 12/19). 그래서 월요일엔 결과 글 없음
 - 숫자는 오픈채팅 글과 같은 기록(records.json, 승인된 실적)에서만 가져옴
 
 표기 원칙: 1계약·신호 기준, 손실도 그대로 공개 (장중 최저는 싣지 않음: 텔레그램 결과 글과 같게, 크림슨 11-30), 수익 보장·'누구나 번다'·'안전하다' 금지, 위험 고지 유지.
@@ -162,11 +162,12 @@ def past_post(item, records, cafe="kocana", card_path=None):
     return t, b, (daily_card(day, recs[day], card_path) if card_path else None)
 
 
-def build(today, records, day_rows=None, prev_day=None, cafe="kocana"):
-    """그날 카페 글 (제목, 본문) 또는 None. day_rows/prev_day 는 봇이 승인된 실적을 넘길 때 씀."""
-    if today.weekday() == 5:
-        return weekly_post(today, records, cafe)
-    if today.weekday() == 6 or prev_day is None:
+def build(today, records, day_rows=None, prev_day=None, cafe="kocana", kind="daily"):
+    """그날 카페 글 (제목, 본문) 또는 None. day_rows/prev_day 는 봇이 승인된 실적을 넘길 때 씀.
+    kind='weekly': 토요일 주간 결산. 토요일 kind='daily' 는 금요일 결과 (크림슨 12/19)"""
+    if kind == "weekly":
+        return weekly_post(today, records, cafe) if today.weekday() == 5 else None
+    if today.weekday() == 6 or today.weekday() == 0 or prev_day is None:   # 일·월: 금요일 결과는 토요일에 보냄
         return None
     rows = day_rows if day_rows is not None else records.get(prev_day)
     return daily_post(prev_day, rows, today, cafe) if rows else None
@@ -267,8 +268,8 @@ def weekly_card(sat, records, path):
 
 
 def build_card(today, records, path, day_rows=None, prev_day=None):
-    """그날 카페 글에 넣을 카드 (두 카페 공통 그림). 경로 또는 None"""
-    if today.weekday() == 5:
+    """그날 카페 글에 넣을 카드 (두 카페 공통 그림). 경로 또는 None. 토요일에 prev_day 없이 부르면 주간 결산 카드"""
+    if today.weekday() == 5 and prev_day is None:
         return weekly_card(today, records, path)
     rows = day_rows if day_rows is not None else records.get(prev_day or "")
     return daily_card(prev_day, rows, path) if rows else None
@@ -281,9 +282,10 @@ if __name__ == "__main__":
     d = dt.date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else dt.date.today()
     prev = max((x for x in recs if x < d.isoformat()), default=None)
     for cafe in ORDER:
-        p = build(d, recs, prev_day=prev, cafe=cafe)
-        print(f"\n########## {CAFES[cafe]['name']} ##########")
-        print("(올릴 글 없음)" if not p else f"===== 제목 =====\n{p[0]}\n\n===== 본문 =====\n{p[1]}\n\n===== 태그 =====\n{TAGS}")
+        for kind in ("daily", "weekly") if d.weekday() == 5 else ("daily",):
+            p = build(d, recs, prev_day=prev, cafe=cafe, kind=kind)
+            print(f"\n########## {CAFES[cafe]['name']} · {'주간 결산' if kind == 'weekly' else '결과'} ##########")
+            print("(올릴 글 없음)" if not p else f"===== 제목 =====\n{p[0]}\n\n===== 본문 =====\n{p[1]}\n\n===== 태그 =====\n{TAGS}")
     if "--past" in sys.argv:
         out = sys.argv[sys.argv.index("--past") + 1]
         os.makedirs(out, exist_ok=True)
