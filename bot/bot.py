@@ -2142,6 +2142,20 @@ def prev_trading(d):
     return d
 
 
+def result_day(today, force=False):
+    """그날 아침 결과 글(오픈채팅·카페)이 다루는 거래일, 없으면 None.
+    거래일: 전 거래일. 토요일: 금요일(전 거래일) 결과를 주간 결산과 따로 (크림슨 12/19).
+    그래서 월요일처럼 사이에 토요일이 낀 날은 이미 토요일에 보낸 결과라 건너뜀. force 면 언제든 전 거래일."""
+    day = prev_trading(today)
+    if force or today.weekday() == 5:
+        return day
+    if not is_trading(today):
+        return None
+    if any((day + dt.timedelta(days=i)).weekday() == 5 for i in range(1, (today - day).days)):
+        return None
+    return day
+
+
 def kakao_day_rows(day, recs):
     """그 거래일 결과: 홈페이지 기록에 있으면 그것, 아직 반영 전이면 승인된 실적 표(recsnap) 값."""
     if recs.get(day):
@@ -2159,9 +2173,10 @@ def kakao_build(slot, today, force=False):
     recs = kakao_records()
     trading = is_trading(today)
     if slot == "morning":
-        if not (trading or force):
+        day = result_day(today, force)
+        if day is None:
             return None, "skip"
-        day = prev_trading(today).isoformat()
+        day = day.isoformat()
         rows = kakao_day_rows(day, recs)
         return (kakao.morning_text(day, rows), day) if rows else (None, "pending")
     if slot == "noon":
@@ -2239,9 +2254,9 @@ def kakao_card(slot):
     try:
         today = today_kst()
         recs = kakao_records()
-        if slot == "weekly" or today.weekday() == 5:
-            return cafe.build_card(today, recs, cafe_card_path(today))
-        day = prev_trading(today).isoformat()
+        if slot == "weekly":
+            return cafe.build_card(today, recs, cafe_card_path(today, "w"))
+        day = result_day(today, force=True).isoformat()
         rows = kakao_day_rows(day, recs)
         return cafe.build_card(today, recs, cafe_card_path(today), day_rows=rows, prev_day=day) if rows else None
     except Exception as e:
@@ -2389,25 +2404,33 @@ async def cmd_kakao(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 # ---------------------------------------------------------------- 네이버 카페 알림 (마케팅팀 덜룩이, 12/3)
 # 봇은 네이버 카페에 올릴 수 없으므로, 카페(기본 kocana, CAFE_LIST)에 올릴 글을 관리자 계정으로 보냄.
 # 카페마다 [제목] [본문] 두 메시지 → 각각 길게 눌러 복사 → 카페 글쓰기에 붙여 넣고 [올렸어요 ✅].
-# 거래일: 전 거래일 결과 (+화·금 위로 글, 목 하락장 글), 토: 주간 결산. 글 내용은 cafe.py. 명령: /cafe
+# 거래일: 전 거래일 결과 (+화·금 위로 글, 목 하락장 글), 토: 금요일 결과 + 주간 결산 (따로 두 편, 크림슨 12/19). 글 내용은 cafe.py. 명령: /cafe
 import cafe  # noqa: E402
 
 CAFE_TIME = os.environ.get("CAFE_TIME", "09:00")
 CAFE_CHECK_TIME = os.environ.get("CAFE_CHECK_TIME", "10:00")   # 게시 확인 (크림슨 12/13)
 
 
-def cafe_build(today, force=False):
-    """({카페: (제목, 본문)}, 사유). 사유: 'skip' / 'pending' / 'empty'"""
+CAFE_WEEKLY = "w"   # 토요일 주간 결산 글의 키 꼬리 (금요일 결과 글과 따로 확인)
+
+
+def cafe_build(today, force=False, kind="daily"):
+    """({카페: (제목, 본문)}, 사유). 사유: 'skip' / 'pending' / 'empty' / 'done'.
+    kind='daily': 전 거래일 결과 (토요일엔 금요일 결과), kind='weekly': 토요일 주간 결산"""
     recs = kakao_records()
-    if today.weekday() == 5:
-        out = {c: cafe.weekly_post(today, recs, c) for c in cafe.ORDER}
+    if kind == "weekly":
+        if today.weekday() != 5 and not force:
+            return None, "skip"
+        sat = today - dt.timedelta(days=(today.weekday() - 5) % 7)
+        out = {c: cafe.weekly_post(sat, recs, c) for c in cafe.ORDER}
         posts = {c: p for c, p in out.items() if p} or None
         if posts:
-            posts["_card"] = cafe.build_card(today, recs, cafe_card_path(today))
+            posts["_card"] = cafe.build_card(sat, recs, cafe_card_path(today, CAFE_WEEKLY))
         return posts, "empty"
-    if not (is_trading(today) or force):
+    day = result_day(today, force)
+    if day is None:
         return None, "skip"
-    day = prev_trading(today).isoformat()
+    day = day.isoformat()
     if day <= cafe.PAST_DAILY_TO and not force:     # 지난 기록으로 이미 올린 날 (12/11)
         return None, "done"
     rows = kakao_day_rows(day, recs)
@@ -2418,10 +2441,10 @@ def cafe_build(today, force=False):
     return posts, day
 
 
-def cafe_card_path(today):
+def cafe_card_path(today, tail=""):
     d = os.path.join(HERE, "cafe_cards")
     os.makedirs(d, exist_ok=True)
-    return os.path.join(d, f"{today:%Y%m%d}.png")
+    return os.path.join(d, f"{today:%Y%m%d}{tail}.png")
 
 
 async def cafe_send(bot, posts, kid):
@@ -2493,6 +2516,9 @@ async def cafe_check(ctx: ContextTypes.DEFAULT_TYPE):
     if not (is_trading(today) or today.weekday() == 5):
         return
     kid = f"{today:%Y%m%d}cafe"
+    if today.weekday() == 5:                      # 토요일 주간 결산 글 (금요일 결과 글과 따로)
+        for c in cafe.ORDER:
+            await cafe_nudge(ctx.bot, f"{kid}{CAFE_WEEKLY}{c}")
     state = kget(f"cafe:{kid}")
     if not state:
         await send_admins(ctx.bot, f"⏰ {CAFE_CHECK_TIME} 카페 확인: 오늘 카페에 올릴 결과 글이 아직 준비되지 않았습니다 "
@@ -2518,11 +2544,17 @@ async def cafe_job(ctx: ContextTypes.DEFAULT_TYPE):
         return
     today = today_kst()
     kid = f"{today:%Y%m%d}cafe"
+    wid = f"{kid}{CAFE_WEEKLY}"
+    if today.weekday() == 5 and not kget(f"cafe:{wid}"):   # 토요일: 주간 결산은 금요일 결과 승인과 상관없이 따로
+        wposts, _ = cafe_build(today, kind="weekly")
+        kset(f"cafe:{wid}", "sent" if wposts else "skipped")
+        if wposts:
+            await cafe_send(ctx.bot, wposts, wid)
     if kget(f"cafe:{kid}"):
         return
     posts, why = cafe_build(today)
     if posts is None:
-        if why == "done":
+        if why in ("done", "skip"):
             kset(f"cafe:{kid}", "skipped")
             return
         if why == "pending":
@@ -2638,16 +2670,16 @@ async def cmd_cafe(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not await cafe_past_send(ctx.bot, n):
             return await update.message.reply_text(cafe_past_report())
         return
-    if a == "now":
+    if a in ("now", "weekly"):
         today = today_kst()
-        posts, why = cafe_build(today, force=True)
+        posts, why = cafe_build(today, force=True, kind="weekly" if a == "weekly" else "daily")
         if posts is None:
             return await update.message.reply_text("전 거래일 실적이 아직 승인 전입니다." if why == "pending" else "보낼 기록이 없습니다.")
-        return await cafe_send(ctx.bot, posts, f"{today:%Y%m%d}cafex{dt.datetime.now(KST):%H%M}")
+        return await cafe_send(ctx.bot, posts, f"{today:%Y%m%d}cafex{a[0]}{dt.datetime.now(KST):%H%M}")
     state = "멈춤" if kget("cafe_pause") == "1" else "켜짐"
-    await update.message.reply_text("네이버 카페 알림 명령\n/cafe now — 오늘 카페 글을 지금 받기\n/cafe stats — 카페별 유입·체험·유료\n"
+    await update.message.reply_text("네이버 카페 알림 명령\n/cafe now — 전 거래일 결과 글을 지금 받기\n/cafe weekly — 주간 결산 글을 지금 받기\n/cafe stats — 카페별 유입·체험·유료\n"
                                     "/cafe past [n] — 지난 기록(11/19~) 다음 편 받기 · /cafe past list — 진행 상황\n"
-                                    f"/cafe off | on — 정기 알림 멈추기·다시 켜기\n\n정기 알림: {state} · 거래일·토요일 {CAFE_TIME} · 게시 확인 {CAFE_CHECK_TIME}")
+                                    f"/cafe off | on — 정기 알림 멈추기·다시 켜기\n\n정기 알림: {state} · 거래일·토요일 {CAFE_TIME} (토요일은 금요일 결과·주간 결산 두 편) · 게시 확인 {CAFE_CHECK_TIME}")
 
 
 # ---------------------------------------------------------------- 실행
@@ -2693,7 +2725,7 @@ async def main():
     except Exception as e:
         log.warning("cafe past mark: %s", e)
     ch, cm = (int(x) for x in CAFE_TIME.split(":"))
-    app.job_queue.run_daily(cafe_job, time=dt.time(ch, cm, tzinfo=KST), name="cafe")   # 카페에 올릴 글 (거래일 결과 · 토 주간)
+    app.job_queue.run_daily(cafe_job, time=dt.time(ch, cm, tzinfo=KST), name="cafe")   # 카페에 올릴 글 (거래일 결과 · 토 금요일 결과 + 주간)
     app.job_queue.run_daily(cafe_check, time=_hm(CAFE_CHECK_TIME).replace(tzinfo=KST), name="cafe:check")   # 게시 확인 (매일 10:00)
     app.job_queue.run_once(kakao_first_setup, 60)   # 처음 배포 때 한 번: 첫 인사말·방 세팅 문구
 
