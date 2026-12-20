@@ -1,0 +1,56 @@
+name: Bot trial pending clear
+
+# 봇의 무료체험 '승인 대기' 신청을 지웁니다 (회원에게 알림 없음).
+# 지우기 전에 그 줄을 서버 안 /opt/foket-bot/deleted_users.jsonl 에 백업합니다 (서버 밖으로 나오지 않음).
+# 공개 저장소라 이름·연락처·텔레그램 Id 는 출력하지 않고, 신청 시각과 개수만 보여 줍니다.
+on:
+  workflow_dispatch:
+    inputs:
+      expect:
+        description: 지울 승인 대기 인원 (실제 인원과 다르면 아무것도 지우지 않음)
+        required: true
+        default: "1"
+        type: string
+      dry_run:
+        description: true = 개수만 확인하고 지우지 않음
+        required: true
+        default: false
+        type: boolean
+
+concurrency: bot-db-admin
+
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clear trial_pending
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          EXPECT: ${{ inputs.expect }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          case "$EXPECT" in ''|*[!0-9]*) echo "인원은 숫자로"; exit 1;; esac
+          mkdir -p ~/.ssh && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ubuntu@34.212.176.114 \
+            "EXPECT='$EXPECT' DRY='$DRY' sudo -E /opt/foket-bot/venv/bin/python -" <<'PY'
+          import datetime as dt, json, os, sqlite3, sys
+          c = sqlite3.connect("/opt/foket-bot/foket_bot.db"); c.row_factory = sqlite3.Row
+          rows = [dict(r) for r in c.execute("SELECT * FROM users WHERE status='trial_pending'")]
+          print("승인 대기:", len(rows), "명")
+          for r in rows:
+              print("  신청 시각(마지막 갱신):", r.get("updated_at") or r.get("created_at") or "-", "| 서비스:", r.get("service") or "-")
+          exp = int(os.environ["EXPECT"])
+          if len(rows) != exp:
+              print(f"예상 {exp}명과 달라 지우지 않습니다."); sys.exit(1)
+          if os.environ.get("DRY") == "true" or not rows:
+              print("확인만 했습니다 (지우지 않음)."); sys.exit(0)
+          now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+          with open("/opt/foket-bot/deleted_users.jsonl", "a", encoding="utf-8") as f:
+              for r in rows:
+                  f.write(json.dumps({"deleted_at": now, "reason": "trial_pending clear", "row": r}, ensure_ascii=False) + "\n")
+          os.chmod("/opt/foket-bot/deleted_users.jsonl", 0o600)
+          with c:
+              n = c.execute("DELETE FROM users WHERE status='trial_pending'").rowcount
+          print(f"삭제 {n}명 (백업: 서버 안 deleted_users.jsonl)")
+          print("남은 승인 대기:", c.execute("SELECT COUNT(*) FROM users WHERE status='trial_pending'").fetchone()[0], "명")
+          PY
