@@ -1967,7 +1967,7 @@ async def manager_buttons_job(ctx: ContextTypes.DEFAULT_TYPE):
                 if kind == "mb":
                     note, label = "기록했습니다. 감사합니다 ✅", "✅ 확인 완료"
                     parts = data.split(":")
-                    if pick in KAKAO_PRE_KEYS and len(parts) == 3:   # 오픈채팅 시황·뉴스·이야기를 올림 → 실적 결과 글 차례 (크림슨 12/18)
+                    if pick in KAKAO_PRE_KEYS and len(parts) >= 3:   # 오픈채팅 시황·뉴스·이야기를 올림 → 실적 결과 글 차례 (크림슨 12/18)
                         kset(f"kakao_pre:{parts[2].replace('-', '')}", pick)
                         ctx.job_queue.run_once(kakao_job, 5, data="morning", name="kakao:morning:after")
                 else:
@@ -1975,9 +1975,18 @@ async def manager_buttons_job(ctx: ContextTypes.DEFAULT_TYPE):
                     label = "✅ 직접 답장으로 보내 주세요" if pick == "0" else f"✅ {pick}번 주제로 작성합니다"
                 await s.post(api + "answerCallbackQuery", json={"callback_query_id": qid, "text": note})
                 m = q.get("message") or {}
-                if m:
+                targets = [(m["chat"]["id"], m["message_id"])] if m else []
+                # 같은 글을 여러 계정에 보냈으면 버튼 4번째 칸에 다른 사본이 'chat.msg,chat.msg'로 들어 있다.
+                # 한 곳에서 누르면 다른 계정 사본도 함께 '확인 완료'로 바꾼다 (크림슨 12/23).
+                parts = data.split(":")
+                if len(parts) >= 4:
+                    for x in parts[3].split(","):
+                        c_, _, mid_ = x.partition(".")
+                        if c_.lstrip("-").isdigit() and mid_.isdigit() and (int(c_), int(mid_)) not in targets:
+                            targets.append((int(c_), int(mid_)))
+                for cid_, mid_ in targets:
                     await s.post(api + "editMessageReplyMarkup", json={
-                        "chat_id": m["chat"]["id"], "message_id": m["message_id"],
+                        "chat_id": cid_, "message_id": mid_,
                         "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "mb:done:0"}]]}})
     except Exception as e:
         log.debug("manager buttons: %s", e)
