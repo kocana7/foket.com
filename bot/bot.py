@@ -974,13 +974,15 @@ def feed_forget_renamed(src, now_dt):
     return gone
 
 
-# 더 이상 쓰지 않는 엑셀 파일 이름(확장자 빼고). 이 이름은 감시하지 않고 끊김 알림도 보내지 않음 (2026-12-14 크림슨 지시)
-FEED_IGNORE = {x.strip().lower() for x in os.environ.get("FEED_IGNORE", "통합5,키움8").split(",") if x.strip()}
+# 더 이상 쓰지 않는 엑셀 파일 이름(확장자 빼고). 이 이름은 감시하지 않고 끊김 알림도 보내지 않음
+# (2026-12-14 크림슨 지시: 통합5·키움8 / 2026-12-22: 통합6 은 봇을 끄고 값만 키움9 로 넘기므로 감시 안 함)
+# 파일 이름 끝이 이 이름이면 같은 파일로 봄: '통합6' 은 'ROF 666 통합6.xlsb' 와도 맞고, '통합60' 과는 안 맞음
+FEED_IGNORE = {x.strip().lower() for x in os.environ.get("FEED_IGNORE", "통합5,키움8,통합6").split(",") if x.strip()}
 
 
 def feed_ignored(src):
     base = re.sub(r"\.xl\w*$", "", str(src or "").strip(), flags=re.I).strip().lower()
-    return base in FEED_IGNORE
+    return any(base == x or base.endswith(" " + x) for x in FEED_IGNORE)
 
 
 def feed_forget_all_renamed(now_dt):
