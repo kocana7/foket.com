@@ -118,7 +118,7 @@ window.FOKET_LEGAL = {
   terms: {
     ko: [
       ['1. 목적과 동의', '이 약관은 포켓(Foket, 이하 "회사")이 foket.com 웹사이트, 포켓 상담 텔레그램 봇, 회사가 운영하는 SNS 채널(이하 "서비스")을 제공하는 조건을 정합니다. 서비스를 이용하시면 이 약관에 동의하신 것으로 봅니다.'],
-      ['2. 서비스 내용', '• 포켓 데일리 시그널·셀렉트 시그널: 텔레그램 1:1 매수·매도 신호 제공\n• 위탁 또는 주문대리: 회사 또는 제휴 자산운용사·투자자문사와의 별도 계약에 따른 운용\n• 포켓 아이디어 자동화: 회원의 매매 아이디어를 검증하고 자동 시스템으로 구현\n• 실적 공개: 웹사이트와 SNS(YouTube 포함)에 매매 결과 게시'],
+      ['2. 서비스 내용', '• 포켓 시그널: 포켓이 고른 3종목의 텔레그램 1:1 매수·매도 신호 제공\n• 위탁 또는 주문대리: 회사 또는 제휴 자산운용사·투자자문사와의 별도 계약에 따른 운용\n• 포켓 아이디어 자동화: 회원의 매매 아이디어를 검증하고 자동 시스템으로 구현\n• 실적 공개: 웹사이트와 SNS(YouTube 포함)에 매매 결과 게시'],
       ['3. 투자 위험과 책임', '회사가 제공하는 신호와 정보는 투자 참고용이며, 수익을 보장하지 않습니다. 선물·파생상품 거래는 원금 이상의 손실이 날 수 있는 고위험 상품입니다. 거래 여부와 그 결과의 책임은 이용자 본인에게 있습니다. 과거 실적과 백테스트(가상 성과)는 미래 수익을 뜻하지 않습니다.'],
       ['4. 요금과 환불', '요금은 웹사이트에 게시된 금액(부가세 별도)을 따릅니다. 환불은 이미 제공된 거래일을 뺀 일할 계산으로 처리하며, 자세한 내용은 [환불 정책](refund.html)을 따릅니다.'],
       ['5. 이용자의 의무', '• 받은 신호와 자료를 회사 동의 없이 제3자에게 전달, 재판매, 공개하지 않습니다.\n• 신청 시 정확한 정보를 제공합니다.\n• 서비스 운영을 방해하거나 무료 체험을 부정하게 반복 이용하지 않습니다.'],
@@ -132,7 +132,7 @@ window.FOKET_LEGAL = {
     ],
     en: [
       ['1. Purpose and acceptance', 'These Terms set out the conditions under which Foket (“we”) provides the foket.com website, the Foket support Telegram bot and the social media channels we operate (the “Services”). By using the Services you agree to these Terms.'],
-      ['2. Services', '• Foket Daily Signal and Select Signal: 1:1 buy/sell signals via Telegram\n• Delegated or proxy trading: account management under a separate contract with Foket or a partner asset manager or investment advisor\n• Foket Idea Automation: testing a member’s trading idea and building it into an automated system\n• Published results: trading results posted on our website and social media, including YouTube'],
+      ['2. Services', '• Foket Signal: 1:1 buy/sell signals via Telegram for the 3 products Foket selects\n• Delegated or proxy trading: account management under a separate contract with Foket or a partner asset manager or investment advisor\n• Foket Idea Automation: testing a member’s trading idea and building it into an automated system\n• Published results: trading results posted on our website and social media, including YouTube'],
       ['3. Investment risk and responsibility', 'Our signals and information are for reference only and do not guarantee profits. Futures and derivatives are high-risk products in which you can lose more than your initial capital. Whether to trade, and the outcome, are your own responsibility. Past performance and backtests (hypothetical performance) do not indicate future returns.'],
       ['4. Fees and refunds', 'Fees are as posted on our website (excluding VAT). Refunds are prorated by deducting the trading days already provided, as described in our [Refund Policy](refund.html).'],
       ['5. Your obligations', '• Do not forward, resell or publish the signals or materials you receive without our consent.\n• Provide accurate information when you apply.\n• Do not disrupt the Services or abuse the free trial by signing up repeatedly.'],
@@ -146,7 +146,7 @@ window.FOKET_LEGAL = {
     ],
     de: [
       ['1. Zweck und Zustimmung', 'Diese Bedingungen regeln, wie Foket („wir“) die Website foket.com, den Foket-Support-Telegram-Bot und unsere Social-Media-Kanäle (die „Dienste“) bereitstellt. Mit der Nutzung der Dienste stimmen Sie diesen Bedingungen zu.'],
-      ['2. Dienste', '• Foket Daily Signal und Select Signal: 1:1-Kauf-/Verkaufssignale über Telegram\n• Delegierter Handel oder Proxy-Orders: Kontoverwaltung nach separatem Vertrag mit Foket oder einem Partner-Vermögensverwalter bzw. Anlageberater\n• Foket Ideen-Automatisierung: Prüfung der Trading-Idee eines Mitglieds und Umsetzung als automatisiertes System\n• Veröffentlichte Ergebnisse: Handelsergebnisse auf unserer Website und in sozialen Medien, einschließlich YouTube'],
+      ['2. Dienste', '• Foket Signal: 1:1-Kauf-/Verkaufssignale über Telegram für die 3 von Foket ausgewählten Kontrakte\n• Delegierter Handel oder Proxy-Orders: Kontoverwaltung nach separatem Vertrag mit Foket oder einem Partner-Vermögensverwalter bzw. Anlageberater\n• Foket Ideen-Automatisierung: Prüfung der Trading-Idee eines Mitglieds und Umsetzung als automatisiertes System\n• Veröffentlichte Ergebnisse: Handelsergebnisse auf unserer Website und in sozialen Medien, einschließlich YouTube'],
       ['3. Anlagerisiko und Verantwortung', 'Unsere Signale und Informationen dienen nur als Orientierung und garantieren keine Gewinne. Futures und Derivate sind Hochrisikoprodukte, bei denen Verluste über das eingesetzte Kapital hinaus möglich sind. Ob Sie handeln und mit welchem Ergebnis, liegt in Ihrer eigenen Verantwortung. Vergangene Ergebnisse und Backtests (hypothetische Werte) sind kein Hinweis auf künftige Erträge.'],
       ['4. Gebühren und Erstattungen', 'Es gelten die auf unserer Website angegebenen Preise (zzgl. MwSt.). Erstattungen erfolgen anteilig abzüglich bereits erbrachter Handelstage gemäß unserer [Erstattungsrichtlinie](refund.html).'],
       ['5. Ihre Pflichten', '• Leiten Sie erhaltene Signale oder Materialien nicht ohne unsere Zustimmung weiter, verkaufen oder veröffentlichen Sie sie nicht.\n• Machen Sie bei der Anmeldung korrekte Angaben.\n• Stören Sie die Dienste nicht und missbrauchen Sie den Gratis-Test nicht durch Mehrfachanmeldungen.'],
@@ -160,7 +160,7 @@ window.FOKET_LEGAL = {
     ],
     ja: [
       ['1. 目的と同意', '本規約は、Foket（以下「当社」）が foket.com ウェブサイト、Foket 相談 Telegram ボット、当社が運営する SNS チャンネル（以下「本サービス」）を提供する条件を定めます。本サービスを利用された場合、本規約に同意したものとみなします。'],
-      ['2. サービス内容', '• Foket デイリーシグナル・セレクトシグナル：Telegram による 1 対 1 の売買シグナル提供\n• 委託または注文代理：当社または提携資産運用会社・投資顧問会社との別途契約に基づく運用\n• Foket アイデア自動化：会員の売買アイデアを検証し、自動システムとして実装\n• 実績公開：ウェブサイトと SNS（YouTube を含む）への売買結果の掲載'],
+      ['2. サービス内容', '• フォケット・シグナル：Foket が選んだ3銘柄の Telegram による 1 対 1 の売買シグナル提供\n• 委託または注文代理：当社または提携資産運用会社・投資顧問会社との別途契約に基づく運用\n• Foket アイデア自動化：会員の売買アイデアを検証し、自動システムとして実装\n• 実績公開：ウェブサイトと SNS（YouTube を含む）への売買結果の掲載'],
       ['3. 投資リスクと責任', '当社が提供するシグナルと情報は投資の参考情報であり、収益を保証するものではありません。先物・デリバティブ取引は元本を超える損失が生じうる高リスク商品です。取引の有無とその結果の責任は利用者ご本人にあります。過去の実績やバックテスト（仮想成績）は将来の収益を示すものではありません。'],
       ['4. 料金と返金', '料金はウェブサイトに掲載された金額（税別）に従います。返金は提供済みの取引日を差し引いた日割り計算で行い、詳細は [返金ポリシー](refund.html) に従います。'],
       ['5. 利用者の義務', '• 受け取ったシグナルや資料を当社の同意なく第三者に転送・再販売・公開しないこと\n• お申し込み時に正確な情報を提供すること\n• サービス運営を妨げたり、無料体験を不正に繰り返し利用したりしないこと'],
@@ -174,7 +174,7 @@ window.FOKET_LEGAL = {
     ],
     zh: [
       ['1. 目的与同意', '本条款规定 Foket（以下简称“我们”）提供 foket.com 网站、Foket 咨询 Telegram 机器人以及我们运营的社交媒体频道（以下简称“服务”）的条件。使用服务即表示您同意本条款。'],
-      ['2. 服务内容', '• Foket 每日信号与精选信号：通过 Telegram 一对一提供买卖信号\n• 委托或代理下单：根据与 Foket 或合作资产管理公司、投资顾问公司另行签订的合同进行运作\n• Foket 创意自动化：验证会员的交易想法并实现为自动化系统\n• 业绩公开：在网站和社交媒体（包括 YouTube）发布交易结果'],
+      ['2. 服务内容', '• Foket 信号：通过 Telegram 一对一提供 Foket 选定的3个品种的买卖信号\n• 委托或代理下单：根据与 Foket 或合作资产管理公司、投资顾问公司另行签订的合同进行运作\n• Foket 创意自动化：验证会员的交易想法并实现为自动化系统\n• 业绩公开：在网站和社交媒体（包括 YouTube）发布交易结果'],
       ['3. 投资风险与责任', '我们提供的信号和信息仅供参考，不保证收益。期货和衍生品是可能亏损超过本金的高风险产品。是否交易及其结果由您本人负责。过往业绩和回测（模拟业绩）不代表未来收益。'],
       ['4. 费用与退款', '费用以网站公布的金额为准（不含增值税）。退款按扣除已提供交易日后的天数比例计算，详见 [退款政策](refund.html)。'],
       ['5. 用户义务', '• 未经我们同意，不得将收到的信号和资料转发、转售或公开给第三方\n• 申请时提供准确信息\n• 不得干扰服务运营，或通过重复注册滥用免费体验'],
@@ -188,7 +188,7 @@ window.FOKET_LEGAL = {
     ],
     fr: [
       ['1. Objet et acceptation', 'Les présentes Conditions fixent les modalités selon lesquelles Foket (« nous ») fournit le site foket.com, le bot Telegram d’assistance Foket et les réseaux sociaux que nous exploitons (les « Services »). En utilisant les Services, vous acceptez ces Conditions.'],
-      ['2. Services', '• Foket Daily Signal et Select Signal : signaux d’achat/vente 1:1 via Telegram\n• Gestion déléguée ou ordres par mandat : gestion de compte selon un contrat distinct avec Foket ou une société de gestion ou un conseiller partenaire\n• Foket Idée → Automatisation : test de l’idée de trading d’un membre et réalisation sous forme de système automatisé\n• Résultats publiés : résultats de trading publiés sur notre site et nos réseaux sociaux, y compris YouTube'],
+      ['2. Services', '• Foket Signal : signaux d’achat/vente 1:1 via Telegram pour les 3 contrats sélectionnés par Foket\n• Gestion déléguée ou ordres par mandat : gestion de compte selon un contrat distinct avec Foket ou une société de gestion ou un conseiller partenaire\n• Foket Idée → Automatisation : test de l’idée de trading d’un membre et réalisation sous forme de système automatisé\n• Résultats publiés : résultats de trading publiés sur notre site et nos réseaux sociaux, y compris YouTube'],
       ['3. Risque et responsabilité', 'Nos signaux et informations sont fournis à titre indicatif et ne garantissent aucun gain. Les futures et produits dérivés sont des produits à haut risque pouvant entraîner des pertes supérieures au capital investi. La décision de trader et son résultat relèvent de votre seule responsabilité. Les performances passées et les backtests (performances hypothétiques) ne préjugent pas des rendements futurs.'],
       ['4. Tarifs et remboursements', 'Les tarifs sont ceux affichés sur notre site (hors TVA). Les remboursements sont calculés au prorata, déduction faite des jours de bourse déjà fournis, selon notre [Politique de remboursement](refund.html).'],
       ['5. Vos obligations', '• Ne pas transférer, revendre ni publier les signaux ou documents reçus sans notre accord.\n• Fournir des informations exactes lors de votre demande.\n• Ne pas perturber les Services ni abuser de l’essai gratuit par des inscriptions répétées.'],
@@ -202,7 +202,7 @@ window.FOKET_LEGAL = {
     ],
     es: [
       ['1. Objeto y aceptación', 'Estos Términos establecen las condiciones con las que Foket (“nosotros”) ofrece el sitio web foket.com, el bot de Telegram de atención de Foket y los canales de redes sociales que gestionamos (los “Servicios”). Al usar los Servicios, acepta estos Términos.'],
-      ['2. Servicios', '• Foket Daily Signal y Select Signal: señales de compra/venta 1:1 por Telegram\n• Trading delegado u órdenes por representación: gestión de cuenta según un contrato aparte con Foket o con una gestora o asesora asociada\n• Foket Idea → Automatización: validación de la idea de trading de un miembro y su implementación como sistema automático\n• Resultados publicados: resultados de trading publicados en nuestro sitio y redes sociales, incluido YouTube'],
+      ['2. Servicios', '• Foket Signal: señales de compra/venta 1:1 por Telegram de los 3 contratos que elige Foket\n• Trading delegado u órdenes por representación: gestión de cuenta según un contrato aparte con Foket o con una gestora o asesora asociada\n• Foket Idea → Automatización: validación de la idea de trading de un miembro y su implementación como sistema automático\n• Resultados publicados: resultados de trading publicados en nuestro sitio y redes sociales, incluido YouTube'],
       ['3. Riesgo y responsabilidad', 'Nuestras señales e información son solo de referencia y no garantizan beneficios. Los futuros y derivados son productos de alto riesgo en los que puede perder más que el capital inicial. La decisión de operar y su resultado son responsabilidad suya. Los resultados pasados y los backtests (rendimiento hipotético) no indican rentabilidades futuras.'],
       ['4. Tarifas y reembolsos', 'Las tarifas son las publicadas en nuestro sitio (IVA no incluido). Los reembolsos se calculan a prorrata descontando los días de negociación ya prestados, según nuestra [Política de reembolso](refund.html).'],
       ['5. Sus obligaciones', '• No reenviar, revender ni publicar las señales o materiales recibidos sin nuestro consentimiento.\n• Facilitar información exacta al solicitar el servicio.\n• No perturbar los Servicios ni abusar de la prueba gratuita con registros repetidos.'],
@@ -216,7 +216,7 @@ window.FOKET_LEGAL = {
     ],
     ru: [
       ['1. Цель и согласие', 'Настоящие Условия определяют, на каких условиях Foket («мы») предоставляет сайт foket.com, Telegram-бот поддержки Foket и наши каналы в социальных сетях («Сервисы»). Используя Сервисы, вы соглашаетесь с этими Условиями.'],
-      ['2. Сервисы', '• Foket Daily Signal и Select Signal: сигналы на покупку и продажу 1:1 в Telegram\n• Доверительное управление или поручение на сделки: управление счётом по отдельному договору с Foket или партнёрской управляющей или консалтинговой компанией\n• Foket: автоматизация идей: проверка торговой идеи участника и её реализация в виде автоматической системы\n• Публикация результатов: торговые результаты на нашем сайте и в социальных сетях, включая YouTube'],
+      ['2. Сервисы', '• Foket Signal: сигналы на покупку и продажу 1:1 в Telegram по 3 инструментам, выбранным Foket\n• Доверительное управление или поручение на сделки: управление счётом по отдельному договору с Foket или партнёрской управляющей или консалтинговой компанией\n• Foket: автоматизация идей: проверка торговой идеи участника и её реализация в виде автоматической системы\n• Публикация результатов: торговые результаты на нашем сайте и в социальных сетях, включая YouTube'],
       ['3. Инвестиционный риск и ответственность', 'Наши сигналы и информация носят справочный характер и не гарантируют прибыль. Фьючерсы и деривативы — высокорисковые инструменты, убытки по которым могут превысить вложенный капитал. Решение о сделке и её результат — ваша ответственность. Прошлые результаты и бэктесты (гипотетические показатели) не указывают на будущую доходность.'],
       ['4. Оплата и возвраты', 'Стоимость указана на нашем сайте (без НДС). Возврат рассчитывается пропорционально за вычетом уже предоставленных торговых дней согласно нашей [Политике возврата](refund.html).'],
       ['5. Ваши обязанности', '• Не пересылать, не перепродавать и не публиковать полученные сигналы и материалы без нашего согласия.\n• Указывать достоверные данные при оформлении.\n• Не мешать работе Сервисов и не злоупотреблять бесплатным периодом путём повторных регистраций.'],

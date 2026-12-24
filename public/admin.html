@@ -4463,7 +4463,7 @@
           pnl: '손익 금액 (손실은 음수)',
           min_pnl: '당일 최소기록 (장중 최저 평가손익)',
           cur: 'USD 또는 KRW (비우면 USD)',
-          kind: 'live = 데일리 시그널 실적(2026-11-19부터), system = 신호 발송 전 시스템 결과. 반드시 구분해서 입력'
+          kind: 'live = 그날 포켓 시그널 종목(2026-11-19~12-25 데일리, 12-26부터 picks.json 3종목), system = 그 밖의 결과. 홈페이지 카드·실적은 kind와 상관없이 picks.json 3종목으로 집계'
         },
         map: function(row) {
           var kind = String(row.kind || '').toLowerCase().trim();

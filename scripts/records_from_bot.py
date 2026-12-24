@@ -9,6 +9,15 @@ import datetime as dt, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECORDS = os.path.join(HERE, "..", "public", "records.json")
+PICKS = os.path.join(HERE, "..", "public", "picks.json")
+
+
+def pick_codes():
+    """포켓 시그널 3종목(봇 종목코드). 실적 기록에서 kind=live 로 표시 (홈페이지·결과 글이 이 종목을 씀)"""
+    try:
+        return {str(p["code"]).upper() for p in json.load(open(PICKS, encoding="utf-8"))["picks"]}
+    except Exception:
+        return None
 
 # 봇 종목코드 → 홈페이지 기록의 sym, 이름, 통화
 NAMES = {
@@ -36,6 +45,7 @@ def load_daily(path):
 
 def candidates(d):
     traded = set(d.get("traded") or [])
+    picks = pick_codes()
     out = []
     for r in d.get("rows") or []:
         pnl = r.get("pnl")
@@ -56,7 +66,7 @@ def candidates(d):
             mn = round(mn / 1000) * 1000 if mn is not None else None
         out.append({"date": d["day"], "sym": sym, "name": name, "side": "", "entry": None, "exit": None,
                     "pnl": float(pnl), "min_pnl": float(mn) if mn is not None else None, "cur": cur,
-                    "kind": "live" if r.get("daily") else "system"})
+                    "kind": "live" if (r["code"] in picks if picks is not None else r.get("daily")) else "system"})
     return sorted(out, key=lambda x: x["sym"])
 
 
@@ -78,7 +88,7 @@ def main():
         live = [r["name"] for r in recs if r["kind"] == "live"]
         sysn = [r["name"] for r in recs if r["kind"] == "system"]
         dd = dt.date.fromisoformat(d["day"])
-        parts = ([f"데일리: {'·'.join(live)}"] if live else []) + ([f"셀렉트: {'·'.join(sysn)}"] if sysn else [])
+        parts = ([f"3종목: {'·'.join(live)}"] if live else []) + ([f"그 밖: {'·'.join(sysn)}"] if sysn else [])
         with open(os.environ.get("TITLE_FILE", "title.txt"), "w", encoding="utf-8") as f:
             f.write(f"{dd.month}/{dd.day} 실적 기록 추가 ({', '.join(parts)})")
 

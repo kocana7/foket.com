@@ -37,11 +37,32 @@ WD = "월화수목금토일"
 
 
 # ---------------------------------------------------------------- 기록
+# 포켓 시그널 3종목 (크림슨 12/25): 결과 글은 public/picks.json 의 3종목만 싣는다 (홈페이지 카드·봇 신호와 같은 파일).
+# 원본 기록(records.json)은 그대로 두고 글을 만들 때만 고른다.
+def pick_syms():
+    """3종목의 실적 기록 sym 목록 (순서 유지). picks.json 을 못 읽으면 None (그때는 모든 종목)"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for p in (os.environ.get("PICKS_PATH") or "", os.path.join(here, "..", "public", "picks.json"),
+              "/var/www/foket/public/picks.json"):
+        if p and os.path.exists(p):
+            try:
+                with open(p, encoding="utf-8") as f:
+                    return ["KOSPI" if str(x["sym"]).upper() in ("K200", "KOSPI") else str(x["sym"]).upper()
+                            for x in json.load(f)["picks"]]
+            except Exception:
+                pass
+    return None
+
+
 def load_records(path):
-    """records.json → {날짜: [행]} (홈페이지 '결과'와 같은 기준: kind system/live, 손익 있는 행)"""
+    """records.json → {날짜: [행]} (홈페이지 '결과'와 같은 기준: kind system/live, 손익 있는 행, 3종목만)"""
+    picks = pick_syms()
     by = {}
     with open(path, encoding="utf-8") as f:
         for r in json.load(f)["records"]:
+            sym = "KOSPI" if r.get("sym") in ("K200", "KOSPI") else r.get("sym")
+            if picks is not None and sym not in picks:
+                continue
             if r.get("kind") in ("live", "system") and r.get("pnl") not in (None, ""):
                 by.setdefault(r["date"], []).append(r)
     return by
@@ -65,19 +86,12 @@ def money(v, cur):
     return f"{sign}{abs(v):,.0f}원" if cur == "KRW" else f"{sign}${abs(v):,.0f}"
 
 
-def daily_overseas(rows):
-    """그날 데일리 해외 종목: 'live' 로 표시된 해외 종목, 없으면 골드 (채널 글과 같은 규칙)"""
-    live = [r["sym"] for r in rows if not is_k200(r["sym"]) and r.get("kind") == "live"]
-    if live:
-        return live[0]
-    return "GC" if any(r["sym"] == "GC" for r in rows) else None
-
-
 def sort_rows(rows):
-    rows = sorted(rows, key=lambda r: (ORDER.index(r["sym"]) if r["sym"] in ORDER else 99, r["sym"]))
-    dsym = daily_overseas(rows)
-    rows.sort(key=lambda r: 0 if is_k200(r["sym"]) else (1 if r["sym"] == dsym else 2))
-    return rows, dsym
+    """3종목 순서(picks.json)대로. 두 번째 값은 예전 데일리 해외 종목 자리 (이제 안 씀, 호출부 호환용 None)"""
+    picks = pick_syms() or []
+    key = lambda r: "KOSPI" if is_k200(r["sym"]) else r["sym"]
+    rows = sorted(rows, key=lambda r: (picks.index(key(r)) if key(r) in picks else 50 + (ORDER.index(r["sym"]) if r["sym"] in ORDER else 49), r["sym"]))
+    return rows, None
 
 
 def head_of(pnls):
@@ -101,12 +115,11 @@ def footer():
 
 # ---------------------------------------------------------------- 아침 결과 (거래일 08:20)
 def morning_text(date, rows):
-    rows, dsym = sort_rows(rows)
+    rows, _ = sort_rows(rows)
     d = dt.date.fromisoformat(date)
     out = [f"☀️ [포켓 시그널 {d.month}/{d.day}({WD[d.weekday()]}) 결과] {head_of([float(r['pnl']) for r in rows])}", ""]
     for r in rows:
-        tag = "데일리" if is_k200(r["sym"]) or r["sym"] == dsym else "셀렉트"
-        out.append(f"[{tag}] {name_of(r)} {money(r['pnl'], cur_of(r))}")
+        out.append(f"■ {name_of(r)} {money(r['pnl'], cur_of(r))}")
     out.append("(신호 기준 1계약)")
     return "\n".join(out + footer())
 
@@ -123,10 +136,11 @@ NOON = {
     ],
     1: [  # 화: 신호 받는 법
         "📲 포켓 신호는 어떻게 받나요?\n\n1. 텔레그램에서 포켓 봇을 엽니다\n2. 무료체험 신청 (이름·연락처)\n"
-        "3. 데일리(코스피200 + 해외 1종목) 또는 셀렉트(원하는 1종목) 선택\n4. 승인되면 다음 거래일부터 10거래일 동안 신호가 옵니다\n\n"
+        "3. 위험 고지·약관 동의 (종목은 고르지 않아도 됩니다)\n4. 승인되면 다음 거래일부터 10거래일 동안 신호가 옵니다\n\n"
         f"👉 {BOT_LINK}",
-        "📲 데일리와 셀렉트, 뭐가 다른가요?\n\n• 데일리: 코스피200 + 그날 엄격히 고른 해외선물 1종목\n"
-        "• 셀렉트: 원하는 해외선물 1종목을 직접 고름\n\n둘 다 무료 체험 10거래일이 있고, 이용 중에도 봇 메뉴에서 바꿀 수 있습니다.",
+        "📲 어떤 종목의 신호가 오나요?\n\n포켓 시그널은 포켓이 고른 3종목의 진입·청산 신호를 모두 보내 드립니다. "
+        "한국선물·해외선물 구분 없이 성과로 고른 3종목이라, 오늘 어떤 종목이 올지 고민하실 필요가 없습니다.\n"
+        "지금 3종목은 홈페이지 첫 화면 카드에서 언제든 확인하실 수 있습니다.",
         "📲 신호가 오면 어떻게 하나요?\n\n신호는 매수·매도 시점을 알려 드리는 참고 정보입니다. "
         "실제 거래 여부와 수량은 본인이 판단합니다.\n봇에서 '현재 포지션'을 누르면 지금 상태도 언제든 볼 수 있습니다.",
     ],

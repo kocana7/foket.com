@@ -84,7 +84,7 @@ def _column(today, cafe):
 
 def daily_post(day, rows, today=None, cafe="kocana", past=False):
     """(제목, 본문). day: 결과 날짜(YYYY-MM-DD), rows: 그날 기록, today: 글 올리는 날, past: 지난 기록 올리기용 (요일 칼럼 없음)"""
-    rows, dsym = k.sort_rows(rows)
+    rows, _ = k.sort_rows(rows)
     d = dt.date.fromisoformat(day)
     today = today or d
     pnls = [float(r["pnl"]) for r in rows]
@@ -94,15 +94,13 @@ def daily_post(day, rows, today=None, cafe="kocana", past=False):
     title = (PAST_TITLE if past else c["title"]).format(md=_md(d), head=head, k200=f" · 코스피200 {k.money(k200['pnl'], 'KRW')}" if k200 else "")
     body = [LINE, f"\"{k.SLOGAN}\"", LINE, "", *[x.format(md=_md(d)) for x in c["intro"]], ""]
     for r in rows:
-        tag = "데일리" if k.is_k200(r["sym"]) or r["sym"] == dsym else "셀렉트"
         cur = k.cur_of(r)
-        body.append(f"■ [{tag}] {k.name_of(r)}: {k.money(r['pnl'], cur)}")
+        body.append(f"■ {k.name_of(r)}: {k.money(r['pnl'], cur)}")
     body.append("")
     worst = min(rows, key=lambda r: float(r["pnl"]))
     if float(worst["pnl"]) < 0:
         body.append(f"· {'이날은' if past else '오늘은'} {k.name_of(worst)}에서 손실이 났습니다. 손실 난 날도 감추지 않고 그대로 올립니다.")
-    body += ["· 데일리 시그널: 매일 코스피200 선물 + 그날 엄격히 고른 해외선물 1종목",
-             "· 셀렉트 시그널: 원하는 해외선물 1종목을 골라 받기",
+    body += ["· 포켓 시그널: 포켓이 고른 3종목의 진입·청산 신호를 회원 모두에게 보냅니다 (한국·해외선물 구분 없음)",
              "· 진입과 청산은 사전에 정해진 알고리즘의 신호를 따릅니다."]
     body += [] if past else _column(today, cafe)
     body += _tail(cafe)
@@ -246,13 +244,12 @@ def card_png(title, sub, items, path):
 
 
 def daily_card(day, rows, path):
-    rows, dsym = k.sort_rows(rows)
+    rows, _ = k.sort_rows(rows)
     d = dt.date.fromisoformat(day)
     items = []
     for r in rows:
-        tag = "데일리" if k.is_k200(r["sym"]) or r["sym"] == dsym else "셀렉트"
         p = float(r["pnl"])
-        items.append((f"[{tag}] {k.name_of(r)}", _short_money(p, k.cur_of(r)), (p > 0) - (p < 0)))
+        items.append((k.name_of(r), _short_money(p, k.cur_of(r)), (p > 0) - (p < 0)))
     head = k.head_of([float(r["pnl"]) for r in rows]).replace(" ✅", "")
     return card_png(f"{d.month}월 {d.day}일({k.WD[d.weekday()]})", f"AI 자동 시스템 신호 결과 · {head} · 손실일도 공개", items, path)
 
