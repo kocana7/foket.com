@@ -15,6 +15,7 @@ import argparse, datetime as dt, html, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECORDS = os.path.join(HERE, "..", "public", "records.json")
+PICKS = os.path.join(HERE, "..", "public", "picks.json")   # 포켓 시그널 3종목: 결과 글은 이 3종목만 (크림슨 12/25)
 START = os.environ.get("CHANNEL_START", "2026-11-27")    # 이 날짜부터 자동 게시 (이전은 Sean님이 손으로 올림)
 MAX_AGE = int(os.environ.get("CHANNEL_MAX_AGE", "7"))    # 오늘(KST)보다 이만큼 넘게 지난 날짜는 올리지 않음
 KRW_PER_USD = 1420                                         # 홈페이지·초안과 같은 고정 환산
@@ -53,19 +54,21 @@ def is_k200(r):
     return r["sym"] in ("KOSPI", "K200")
 
 
-def daily_overseas(rows):
-    """그날 데일리 해외 종목: 'live' 로 표시된 해외 종목, 없으면 골드."""
-    live = [r["sym"] for r in rows if not is_k200(r) and r.get("kind") == "live"]
-    if live:
-        return live[0]
-    return "GC" if any(r["sym"] == "GC" for r in rows) else None
+def pick_syms():
+    try:
+        return ["KOSPI" if str(p["sym"]).upper() in ("K200", "KOSPI") else str(p["sym"]).upper()
+                for p in json.load(open(PICKS, encoding="utf-8"))["picks"]]
+    except Exception:
+        return None
+
+
+def sym_key(r):
+    return "KOSPI" if is_k200(r) else r["sym"]
 
 
 def build(date, rows):
-    rows = sorted(rows, key=lambda r: (ORDER.index(r["sym"]) if r["sym"] in ORDER else 99, r["sym"]))
-    dsym = daily_overseas(rows)
-    if dsym:   # 데일리 해외 종목을 코스피200 바로 다음에
-        rows.sort(key=lambda r: 0 if is_k200(r) else (1 if r["sym"] == dsym else 2))
+    picks = pick_syms() or []
+    rows = sorted(rows, key=lambda r: (picks.index(sym_key(r)) if sym_key(r) in picks else 50 + (ORDER.index(r["sym"]) if r["sym"] in ORDER else 49), r["sym"]))
     n = len(rows)
     win = sum(1 for r in rows if float(r["pnl"]) > 0)
     loss = sum(1 for r in rows if float(r["pnl"]) < 0)
@@ -84,18 +87,12 @@ def build(date, rows):
            "(1계약 기준 · per 1 contract)", ""]
     for r in rows:
         ko, en, emo = SYMS.get(r["sym"], (r.get("name") or r["sym"], r["sym"], "📈"))
-        if is_k200(r):
-            tag = "데일리 Daily"
-        elif r["sym"] == dsym:
-            tag = "데일리 Daily"
-        else:
-            tag = "셀렉트 Select"
         cur = r.get("cur") or ("KRW" if is_k200(r) else "USD")
         res = money(r["pnl"], cur)
         if cur == "KRW":
             res += f" ({usd_of_krw(r['pnl'])})"
         name = ko if ko == en else f"{ko} {en}"
-        line = f"{emo} {e(name)} ({tag}): <b>{e(res)}</b>"
+        line = f"{emo} {e(name)}: <b>{e(res)}</b>"
         out.append(line)
     out += ["",
             "수익도 손실도 매일 그대로 공개합니다.",
@@ -133,8 +130,11 @@ def main():
     ap.add_argument("--print", action="store_true")
     a = ap.parse_args()
     recs = json.load(open(a.records, encoding="utf-8"))["records"]
+    picks = pick_syms()
     by = {}
     for r in recs:
+        if picks is not None and sym_key(r) not in picks:
+            continue
         if r.get("kind") in ("live", "system") and r.get("pnl") not in (None, ""):
             by.setdefault(r["date"], []).append(r)
     if a.date:

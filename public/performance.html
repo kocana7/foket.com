@@ -39,6 +39,9 @@
     footer a{color:var(--accent-blue)}
     .container{max-width:1100px}
     .pf-sub{color:var(--text-secondary);font-size:15px;margin:-12px 0 28px}
+    .pf-picks{font-size:14.5px;color:var(--text-primary);line-height:1.7;background:rgba(0,208,132,.08);border:1px solid rgba(0,208,132,.35);border-radius:var(--radius-sm);padding:10px 14px;margin:-6px 0 16px}
+    .pf-picks:empty{display:none}
+    .pf-picks b{color:#00d084}
     .pf-kindnote{font-size:13px;color:var(--text-secondary);line-height:1.7;background:rgba(0,180,216,.06);border:1px solid rgba(0,180,216,.25);border-radius:var(--radius-sm);padding:10px 14px;margin:0 0 16px}
     .pf-btnote{font-size:13px;color:var(--text-primary);line-height:1.7;background:rgba(245,184,74,.10);border:1px solid rgba(245,184,74,.55);border-radius:var(--radius-sm);padding:10px 14px;margin:0 0 16px}
     .pf-sys{display:inline-block;margin-left:8px;font-size:11px;font-weight:700;color:var(--text-secondary);border:1px solid var(--border-color);border-radius:100px;padding:1px 8px;vertical-align:middle}
@@ -106,9 +109,11 @@
     <p class="pf-sub" data-i18n="sub">공개된 매매 신호의 결과를 손실 포함 그대로 조회할 수 있습니다.</p>
     <p class="fk-basis" data-fk-basis="rec"></p>
 
-    <p class="pf-kindnote" data-i18n="kindNote">결과는 포켓 자동 시스템의 결과(1계약 기준)입니다. 데일리 시그널은 한국선물·해외선물 1종목씩, 셀렉트 시그널은 회원이 원하는 1종목을 고르므로 하루에 여러 종목의 결과가 나올 수 있습니다.</p>
+    <p class="pf-kindnote" data-i18n="kindNote">결과는 포켓 자동 시스템의 결과(1계약 기준)입니다. 포켓 시그널은 포켓이 고른 3종목의 진입·청산 신호를 회원 모두에게 보냅니다.</p>
+    <p class="pf-picks" id="pfPicks"></p>
 
     <div class="pf-filters">
+      <label><span data-i18n="fView">보기</span><select id="fView"><option value="picks" data-i18n="vPicks">포켓 시그널 3종목</option><option value="all" data-i18n="vAll">전체 기록 (지난 종목 포함)</option></select></label>
       <label><span data-i18n="fSym">종목</span><select id="fSym"><option value="" data-i18n="all">전체</option></select></label>
       <label><span data-i18n="fFrom">시작일</span><input type="date" id="fFrom"></label>
       <label><span data-i18n="fTo">종료일</span><input type="date" id="fTo"></label>
@@ -149,10 +154,9 @@
 
 
     <section class="pf-svc" aria-label="Service">
-      <div class="pf-svc-hd"><b data-i18n="svcT">이 기록의 시그널을 받는 방법</b><span data-i18n="svcS">두 서비스 모두 20거래일 50만원(또는 $300) · 10거래일 무료 체험</span></div>
+      <div class="pf-svc-hd"><b data-i18n="svcT">이 기록의 시그널을 받는 방법</b><span data-i18n="svcS">20거래일 50만원(또는 $300) · 10거래일 무료 체험</span></div>
       <div class="pf-svc-grid">
-        <div class="pf-svc-card"><div class="n" data-i18n="svcA">포켓 데일리 시그널</div><div class="d" data-i18n="svcAd">매일 선정된 해외선물 1종목 + 한국선물 1종목</div></div>
-        <div class="pf-svc-card"><div class="n" data-i18n="svcB">포켓 셀렉트 시그널</div><div class="d" data-i18n="svcBd">해외·한국선물 중 원하는 1종목 선택 (이용 중 변경 가능)</div></div>
+        <div class="pf-svc-card"><div class="n" data-i18n="svcA">포켓 시그널 3종목</div><div class="d" data-i18n="svcAd">포켓이 고른 3종목의 진입·청산 신호를 텔레그램으로 모두 받습니다</div></div>
         <a class="pf-svc-cta" id="pfSvcTg" href="https://t.me/foket_center_bot" target="_blank" rel="noopener noreferrer"><i class="fab fa-telegram-plane"></i> <span data-i18n="svcC">무료 체험 신청</span></a>
       </div>
     </section>
@@ -192,6 +196,25 @@
     es:{fType:'Tipo',tyLive:'Resultados Daily Signal',tySys:'Resultados',kindNote:'Los resultados son los del sistema automatizado de Foket (un contrato). Daily Signal envía un futuro coreano y uno extranjero, y en Select Signal se elige cualquier contrato, por lo que puede haber resultados de varios contratos el mismo día.'},
     ru:{fType:'Тип',tyLive:'Результаты Daily Signal',tySys:'Результаты',kindNote:'Результаты — это результаты автоматической системы Foket (один контракт). Daily Signal даёт один корейский и один зарубежный фьючерс, в Select Signal выбирается любой один инструмент, поэтому за один день могут быть результаты по нескольким инструментам.'}
   };
+  /* 포켓 시그널 3종목 (picks.json): 기본 보기는 3종목만 다시 집계, '전체 기록'으로 지난 종목까지 볼 수 있음 */
+  var PICKTXT={
+    ko:{fView:'보기',vPicks:'포켓 시그널 3종목',vAll:'전체 기록 (지난 종목 포함)',picksNote:'현재 선정한 3종목 기준으로 다시 집계한 실적입니다 · 3종목: {l} · 선정일 {s}. 지난 종목의 기록도 지우지 않았으며 \'보기\'에서 전체 기록을 고르면 볼 수 있습니다.',
+      kindNote:'결과는 포켓 자동 시스템의 결과(1계약 기준)입니다. 포켓 시그널은 포켓이 고른 3종목의 진입·청산 신호를 회원 모두에게 보냅니다.',svcS:'20거래일 50만원(또는 $300) · 10거래일 무료 체험',svcA:'포켓 시그널 3종목',svcAd:'포켓이 고른 3종목의 진입·청산 신호를 텔레그램으로 모두 받습니다'},
+    en:{fView:'View',vPicks:'Foket Signal 3 products',vAll:'All records (incl. past products)',picksNote:'Recalculated for the 3 products currently selected · 3 products: {l} · selected {s}. Records of past products are kept; choose All records under View to see them.',
+      kindNote:'Results are those of the Foket automated system (one contract). Foket Signal sends entry and exit signals for all 3 products Foket has selected to every member.',svcS:'$300 or KRW 500,000 per 20 trading days · 10-trading-day free trial',svcA:'Foket Signal: 3 products',svcAd:'Receive entry and exit signals for all 3 selected products on Telegram'},
+    de:{fView:'Ansicht',vPicks:'Foket Signal: 3 Kontrakte',vAll:'Alle Daten (inkl. frühere Kontrakte)',picksNote:'Neu berechnet für die 3 aktuell ausgewählten Kontrakte · 3 Kontrakte: {l} · ausgewählt {s}. Daten früherer Kontrakte bleiben erhalten; wählen Sie unter Ansicht „Alle Daten“.',
+      kindNote:'Die Ergebnisse stammen aus dem automatisierten Foket-System (ein Kontrakt). Foket Signal sendet allen Mitgliedern die Ein- und Ausstiegssignale der 3 ausgewählten Kontrakte.',svcS:'300 $ oder 500.000 KRW pro 20 Handelstage · 10 Handelstage kostenlos testen',svcA:'Foket Signal: 3 Kontrakte',svcAd:'Alle Ein- und Ausstiegssignale der 3 ausgewählten Kontrakte per Telegram'},
+    ja:{fView:'表示',vPicks:'フォケット・シグナル 3銘柄',vAll:'全記録 (過去の銘柄を含む)',picksNote:'現在選定している3銘柄の基準で再集計した実績です · 3銘柄: {l} · 選定日 {s}。過去の銘柄の記録も削除しておらず、「表示」で全記録を選ぶと確認できます。',
+      kindNote:'結果はFoket自動システムの結果(1枚基準)です。フォケット・シグナルは選定した3銘柄のエントリー・決済シグナルを会員全員に送ります。',svcS:'20取引日50万ウォン(または$300) · 10取引日無料体験',svcA:'フォケット・シグナル 3銘柄',svcAd:'選定した3銘柄のエントリー・決済シグナルをすべてTelegramで受け取れます'},
+    zh:{fView:'查看',vPicks:'Foket 信号 3个品种',vAll:'全部记录 (含以往品种)',picksNote:'按当前选定的3个品种重新统计的业绩 · 3个品种：{l} · 选定日 {s}。以往品种的记录并未删除，在“查看”中选择全部记录即可查看。',
+      kindNote:'结果为Foket自动系统的结果(按1手计算)。Foket信号向所有会员发送选定3个品种的开仓·平仓信号。',svcS:'20个交易日50万韩元(或$300) · 10个交易日免费体验',svcA:'Foket 信号 3个品种',svcAd:'通过Telegram接收选定3个品种的全部开仓·平仓信号'},
+    fr:{fView:'Affichage',vPicks:'Foket Signal : 3 contrats',vAll:'Tout l’historique (contrats passés inclus)',picksNote:'Recalculé pour les 3 contrats actuellement sélectionnés · 3 contrats : {l} · sélection du {s}. L’historique des anciens contrats est conservé ; choisissez « Tout l’historique » dans Affichage.',
+      kindNote:'Les résultats sont ceux du système automatisé Foket (un contrat). Foket Signal envoie à tous les membres les signaux d’entrée et de sortie des 3 contrats sélectionnés.',svcS:'300 $ ou 500 000 KRW pour 20 jours de bourse · 10 jours d’essai gratuit',svcA:'Foket Signal : 3 contrats',svcAd:'Tous les signaux d’entrée et de sortie des 3 contrats sélectionnés sur Telegram'},
+    es:{fView:'Vista',vPicks:'Foket Signal: 3 contratos',vAll:'Todo el historial (incl. contratos anteriores)',picksNote:'Recalculado para los 3 contratos elegidos actualmente · 3 contratos: {l} · elegidos el {s}. El historial de contratos anteriores se conserva; elija «Todo el historial» en Vista.',
+      kindNote:'Los resultados son los del sistema automatizado de Foket (un contrato). Foket Signal envía a todos los miembros las señales de entrada y salida de los 3 contratos elegidos.',svcS:'300 $ o 500.000 KRW por 20 sesiones · 10 sesiones de prueba gratis',svcA:'Foket Signal: 3 contratos',svcAd:'Todas las señales de entrada y salida de los 3 contratos elegidos por Telegram'},
+    ru:{fView:'Показать',vPicks:'Foket Signal: 3 инструмента',vAll:'Вся история (вкл. прежние инструменты)',picksNote:'Пересчитано по 3 выбранным сейчас инструментам · 3 инструмента: {l} · выбраны {s}. История прежних инструментов сохранена; выберите «Вся история» в поле «Показать».',
+      kindNote:'Результаты — это результаты автоматической системы Foket (один контракт). Foket Signal отправляет всем участникам сигналы на вход и выход по 3 выбранным инструментам.',svcS:'$300 или 500 000 KRW за 20 торговых дней · 10 торговых дней бесплатно',svcA:'Foket Signal: 3 инструмента',svcAd:'Все сигналы на вход и выход по 3 выбранным инструментам в Telegram'}
+  };
   /* 손익비 카드 문구 */
   var METRIC={
     ko:{cAvg:'거래당 평균 손익',avgNt:'{n}건 평균\n{d}부터',cRatio:'손익비',ratioNt:'평균 수익 {w}\n평균 손실 {l}'},
@@ -211,15 +234,25 @@
   var ES={"title": "Rendimiento histórico", "h": "Inicio", "p": "Servicio", "f": "Preguntas frecuentes (FAQ)", "perf": "Rendimiento", "c": "Contacto", "j": "Consulta por Telegram", "k": "Consulta por KakaoTalk", "risk": "Divulgación de riesgos", "pt": "Rendimiento histórico", "sub": "Consulte los resultados de las señales publicadas, incluidas las pérdidas.", "fSym": "Contrato", "all": "Todos", "fFrom": "Desde", "fTo": "Hasta", "fRange": "Selección rápida", "rAll": "Todo el periodo", "r20": "Últimos 20 días hábiles", "rM1": "Este mes", "rM3": "Últimos 3 meses", "rY1": "Últimos 12 meses", "cTrades": "Operaciones", "cWin": "Tasa de acierto", "cPnl": "P&L acumulado", "cWorst": "Mayor pérdida", "cBasis": "1 contrato · acumulado desde {d}", "lK200": "KOSPI200", "lFutSum": "Total futuros extranjeros", "lFut": "Futuros extranjeros", "hMonth": "Resumen mensual", "hTrades": "Historial de operaciones", "tMonth": "Mes", "tTrades": "Operaciones", "tWin": "Tasa de acierto", "tPnl": "P&L", "tMPnl": "P&L (futuros extranjeros / coreanos)", "tDate": "Fecha", "tSym": "Contrato", "tSide": "Dirección", "tEntry": "Entrada", "tExit": "Salida", "tMin": "Mínimo del día", "tClose": "P&L de cierre", "long": "Compra", "short": "Venta", "prev": "Anterior", "next": "Siguiente", "emptyLive": "Aún no se han publicado registros de señales.", "emptyFilter": "No hay registros con estos filtros.", "loading": "Cargando…", "svcT": "Cómo recibir estas señales", "svcS": "Ambos planes 300 $ o 500.000 KRW por 20 días hábiles · prueba gratis de 10 días hábiles", "svcA": "Foket Daily Signal", "svcAd": "Cada día 1 futuro extranjero seleccionado + 1 futuro coreano", "svcB": "Foket Select Signal", "svcBd": "Elija un futuro extranjero o coreano (puede cambiarlo durante el uso)", "svcC": "Solicitar prueba gratis", "note": "Los registros de señales son resultados de las señales del sistema automatizado de Foket calculados para un contrato. Las comisiones y el slippage pueden hacer que difieran de los resultados reales. El rendimiento pasado no garantiza ganancias futuras y el trading de futuros puede generar pérdidas superiores al capital invertido."};
   var RU={"title": "История результатов", "h": "Главная", "p": "Сервис", "f": "Часто задаваемые вопросы (FAQ)", "perf": "Результаты", "c": "Контакт", "j": "Запрос в Telegram", "k": "Запрос в KakaoTalk", "risk": "Раскрытие инвестиционных рисков", "pt": "История результатов", "sub": "Результаты опубликованных торговых сигналов, включая убытки, без изъятий.", "fSym": "Инструмент", "all": "Все", "fFrom": "С", "fTo": "По", "fRange": "Быстрый выбор", "rAll": "Весь период", "r20": "Последние 20 торговых дней", "rM1": "Этот месяц", "rM3": "Последние 3 месяца", "rY1": "Последние 12 месяцев", "cTrades": "Сделок", "cWin": "Доля прибыльных", "cPnl": "Накопленный P&L", "cWorst": "Крупнейший убыток", "cBasis": "1 контракт · с {d}", "lK200": "KOSPI200", "lFutSum": "Зарубежные фьючерсы, итого", "lFut": "Зарубежные фьючерсы", "hMonth": "Итоги по месяцам", "hTrades": "История сделок", "tMonth": "Месяц", "tTrades": "Сделок", "tWin": "Доля прибыльных", "tPnl": "P&L", "tMPnl": "P&L (зарубежные / корейские фьючерсы)", "tDate": "Дата", "tSym": "Инструмент", "tSide": "Направление", "tEntry": "Вход", "tExit": "Выход", "tMin": "Минимум за день", "tClose": "P&L при закрытии", "long": "Покупка", "short": "Продажа", "prev": "Назад", "next": "Далее", "emptyLive": "Записи сигналов ещё не опубликованы.", "emptyFilter": "Нет записей по этим фильтрам.", "loading": "Загрузка…", "svcT": "Как получать эти сигналы", "svcS": "Оба тарифа: $300 или 500 000 KRW за 20 торговых дней · 10 торговых дней бесплатно", "svcA": "Foket Daily Signal", "svcAd": "Каждый день 1 отобранный зарубежный фьючерс + 1 корейский фьючерс", "svcB": "Foket Select Signal", "svcBd": "Выберите любой зарубежный или корейский фьючерс (можно сменить в процессе)", "svcC": "Оформить бесплатный период", "note": "Записи сигналов — это результаты сигналов автоматической системы Foket, рассчитанные на один контракт. Из‑за комиссий и проскальзывания они могут отличаться от фактических. Прошлые результаты не гарантируют будущей доходности; при торговле фьючерсами убытки могут превысить вложенный капитал."};
   T.de=DE;T.ja=JA;T.zh=ZH;T.fr=FR;T.es=ES;T.ru=RU;
-  [['ko',KO],['en',EN],['de',DE],['ja',JA],['zh',ZH],['fr',FR],['es',ES],['ru',RU]].forEach(function(p){[KINDTXT,METRIC].forEach(function(src){var o=src[p[0]];for(var k in o)p[1][k]=o[k];});});
+  [['ko',KO],['en',EN],['de',DE],['ja',JA],['zh',ZH],['fr',FR],['es',ES],['ru',RU]].forEach(function(p){[KINDTXT,METRIC,PICKTXT].forEach(function(src){var o=src[p[0]];for(var k in o)p[1][k]=o[k];});});
   var LANG_META={ko:{flag:'fi-kr',name:'한국어'},en:{flag:'fi-us',name:'English'},de:{flag:'fi-de',name:'Deutsch'},ja:{flag:'fi-jp',name:'日本語'},zh:{flag:'fi-cn',name:'中文'},fr:{flag:'fi-fr',name:'Français'},es:{flag:'fi-es',name:'Español'},ru:{flag:'fi-ru',name:'Русский'}};
   var currentLang='ko'; try{currentLang=localStorage.getItem('lang')||'ko';}catch(e){}
   function tr(){return T[currentLang]||EN;}
 
-  var ALL=null, kind='live', page=1, PER=50;
+  var ALL=null, kind='live', page=1, PER=50, PICKS=null, PICKLIST=[], PSINCE='';
   /* 결과 = 신호 발송 전 system + 회원에게 보낸 live를 합쳐 어제(한국 시간)까지 */
   var TODAY_KST=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
-  function inKind(r){return (r.kind==='system'||r.kind==='live')&&r.date<TODAY_KST;}
+  function inKind(r){return (r.kind==='system'||r.kind==='live')&&r.date<TODAY_KST&&(!PICKS||document.getElementById('fView').value!=='picks'||PICKS[r.sym]);}
+  function picksNote(){
+    var el=document.getElementById('pfPicks'), t=tr(); el.textContent='';
+    if(!PICKS||document.getElementById('fView').value!=='picks')return;
+    var parts=t.picksNote.split(/(\{l\}|\{s\})/);
+    parts.forEach(function(x){
+      if(x==='{l}'){var b=document.createElement('b');b.textContent=PICKLIST.map(function(p){return (window.FK_I18N?FK_I18N.symName(p.sym,p.name,currentLang):p.name)||p.sym;}).join(' · ');el.appendChild(b);}
+      else if(x==='{s}'){el.appendChild(document.createTextNode(PSINCE));}
+      else el.appendChild(document.createTextNode(x));
+    });
+  }
 
   /* 레코드 정규화: 잘못된 행은 버린다 */
   function norm(r){
@@ -374,9 +407,10 @@
     document.getElementById('curFlag').className='fi '+meta.flag;
     document.getElementById('curLang').textContent=meta.name;
     document.querySelectorAll('.lang-opt').forEach(function(opt){opt.classList.toggle('cur',opt.dataset.lang===currentLang);});
-    fillSymbols(); render();
+    fillSymbols(); render(); picksNote();
   }
 
+  document.getElementById('fView').addEventListener('change',function(){page=1;fillSymbols();render();picksNote();});
   ['fSym','fFrom','fTo'].forEach(function(id){document.getElementById(id).addEventListener('change',function(){page=1;if(id!=='fSym')document.getElementById('fRange').value='';render();});});
   document.getElementById('fRange').addEventListener('change',function(e){page=1;applyRange(e.target.value);render();});
 
@@ -388,8 +422,14 @@
   function getJSON(url){return fetch(url,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});}
   Promise.all([
     getJSON('records.json'),
-    getJSON(BASE+'/storage/records')
+    getJSON(BASE+'/storage/records'),
+    getJSON('picks.json')
   ]).then(function(res){
+    var pc=res[2]&&Array.isArray(res[2].picks)?res[2].picks:[];
+    if(pc.length){
+      PICKS={}; PSINCE=String(res[2].since||'');
+      PICKLIST=pc.map(function(p){var s=String(p.sym||p.code||'').toUpperCase();s=(s==='K200'||s==='KOSPI200')?'KOSPI':s;PICKS[s]=1;return {sym:s,name:String(p.name||'')};});
+    }
     function list(d){return Array.isArray(d)?d:((d&&Array.isArray(d.records))?d.records:[]);}
     var file=list(res[0]);
     var up=[]; try{up=res[1]&&res[1].value?JSON.parse(res[1].value):[];}catch(e){up=[];}
@@ -399,7 +439,7 @@
       var k=[r.date,r.sym,r.side,r.entry,r.exit,r.kind].join('|');
       if(!seen[k]){seen[k]=1;out.push(r);}
     });
-    ALL=out; fillSymbols(); render();
+    ALL=out; fillSymbols(); render(); picksNote();
   });
 
   document.getElementById('langToggle').addEventListener('click',function(e){e.stopPropagation();document.getElementById('langMenu').classList.toggle('open');});
@@ -427,7 +467,7 @@
     .pf-svc-hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:12px}
     .pf-svc-hd b{font-size:16px;color:var(--text-primary)}
     .pf-svc-hd span{font-size:13px;color:var(--accent-blue);font-weight:600}
-    .pf-svc-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:stretch}
+    .pf-svc-grid{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:stretch}
     .pf-svc-card{background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:12px 14px}
     .pf-svc-card .n{font-size:14px;font-weight:700;color:var(--text-primary);margin-bottom:4px}
     .pf-svc-card .d{font-size:12.5px;color:var(--text-secondary);line-height:1.6}

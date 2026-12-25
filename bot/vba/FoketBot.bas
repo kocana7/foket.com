@@ -1,22 +1,23 @@
 Attribute VB_Name = "FoketBot"
 ' 포켓 로직 엑셀 → foket_center_bot 연결 (엑셀 2007 이상)
 '
-' [봇 시트] 엑셀 1번·2번 모두 같은 양식 (시트 이름은 아래 SHEET_NAME)
+' [봇 시트] 키움9 엑셀의 봇 시트 (시트 이름은 아래 SHEET_NAME)
 '   D열 종목명, E열 포지션, F열 진입가, G열 현재 평가손익, H열 진입시간, I열 청산손익, J열 장중 최저
-'   3~4행 : 데일리 시그널 2종목 (한국선물 1 + 해외선물 1). 이 두 종목이 데일리 회원에게 갑니다
-'   6~28행: 셀렉트 시그널 종목 (이름이 "예비"로 시작하는 줄과 빈 줄은 건너뜀)
+'   6~28행: 신호 종목 (이름이 "예비"로 시작하는 줄과 빈 줄은 건너뜀). 신호·포지션은 이 줄의 E열 값으로 나갑니다
+'           포켓 시그널 3종목(코스피200·나스닥·골드)도 이 범위에 있어야 합니다 (크림슨 12/25)
+'   3~4행 : 예전 데일리 2종목. 이전 데일리 회원이 남은 기간에 받는 종목 표시(Y)로만 씁니다.
+'           같은 종목이 6~28행에도 있으면 6~28행 값을 씁니다. 6~28행에 없는 종목만 3~4행 값으로 보냅니다
 '   E열 포지션: 매수 또는 매도. 그 밖의 값(빈칸, 0 등)은 모두 포지션 없음
 '
-' [엑셀 2개 동시 실행]
-'   1번·2번 엑셀에 이 파일을 똑같이 넣고 각각 StartFoketBot 을 실행합니다. 설정을 바꿀 것은 없습니다.
-'   한 종목은 한쪽 파일에서만 거래되므로, 신호는 거래가 일어난 파일에서 한 번만 나갑니다.
-'   봇은 두 파일이 보낸 같은 종목 줄 중 포지션(또는 청산손익)이 있는 쪽을 회원에게 보여 줍니다.
+' [넣는 곳] 키움9 엑셀 하나에만 넣고 StartFoketBot 을 실행합니다 (12/21~22부터 신호 발송을 키움9 한 파일로 모음).
+'   통합6 에는 넣지 않습니다. 통합6 값은 Link6 로 키움9 L열에 넘어옵니다. 두 파일에 넣으면 신호가 두 번 나갈 수 있습니다.
+'   (봇은 여러 파일이 보낸 같은 종목 줄 중 포지션(또는 청산손익)이 있는 쪽을 회원에게 보여 줍니다)
 '
 ' [동작]
 '   StartFoketBot 을 한 번 실행하면 10초마다 표 전체를 봇에 보냅니다 (회원의 "현재 포지션" 조회용).
 '   E열(포지션)은 2초마다 읽고, 바뀐 값이 STABLE_SECONDS(12초) 동안 그대로 유지될 때만 신호를 보냅니다.
 '   (계산 중 4초 간격으로 빈칸 → 매수 → 빈칸 → 매도 처럼 깜빡이는 값은 신호로 보내지 않음)
-'   같은 종목이 데일리 줄과 셀렉트 줄에 함께 있어도 신호는 한 번만 나갑니다.
+'   같은 종목이 3~4행과 6~28행에 함께 있어도 신호는 6~28행 값으로 한 번만 나갑니다.
 '   예) 골드 E열이 빈칸(0) → "매수"  :  "[GC 골드] 매수 진입 2650 (22:31)"
 '       골드 E열이 "매수" → 빈칸(0)  :  "[GC 골드] 매수 청산  청산손익 $1,000 (23:10)"
 Option Explicit
@@ -32,7 +33,7 @@ Const VALUE_WAIT_SECONDS As Long = 30  ' 진입가·청산손익 칸이 #N/A 같은 오류면 
 Const FIRST_DAILY_ROW As Long = 3
 Const LAST_DAILY_ROW As Long = 4
 Const FIRST_SELECT_ROW As Long = 6
-Const LAST_SELECT_ROW As Long = 30      ' 종목을 더 넣어도 30행까지 읽음 (빈 줄·예비 줄은 건너뜀)
+Const LAST_SELECT_ROW As Long = 28      ' 신호 종목은 E6~E28 (크림슨 12/25). 빈 줄·예비 줄은 건너뜀
 
 Dim nextRun As Date
 Dim lastPos As Object      ' 종목코드 → 직전 포지션
@@ -160,10 +161,13 @@ Private Function BuildRows(ws As Worksheet, ByVal doCheck As Boolean, ByVal firs
     For r = FIRST_DAILY_ROW To LAST_DAILY_ROW              ' 데일리 2종목
         If Not SkipRow(ws, r) Then daily(CodeOf(CellText(ws, r, 4))) = True
     Next r
-    For r = FIRST_DAILY_ROW To LAST_SELECT_ROW
-        If (r <= LAST_DAILY_ROW Or r >= FIRST_SELECT_ROW) And Not SkipRow(ws, r) Then
+    Dim i As Long
+    For i = FIRST_SELECT_ROW To LAST_SELECT_ROW + (LAST_DAILY_ROW - FIRST_DAILY_ROW + 1)
+        ' 6~28행을 먼저 읽고(신호 기준), 3~4행은 그 범위에 없는 종목만 (이전 데일리 회원용)
+        If i <= LAST_SELECT_ROW Then r = i Else r = FIRST_DAILY_ROW + (i - LAST_SELECT_ROW - 1)
+        If Not SkipRow(ws, r) Then
             code = CodeOf(CellText(ws, r, 4))
-            If Not done.Exists(code) Then                  ' 데일리 줄과 셀렉트 줄에 같은 종목이 있으면 한 번만
+            If Not done.Exists(code) Then                  ' 같은 종목은 한 번만 (6~28행 우선)
                 done(code) = True
                 If rows <> "" Then rows = rows & ","
                 rows = rows & RowJson(ws, r, code, daily.Exists(code))

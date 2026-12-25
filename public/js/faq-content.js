@@ -46,26 +46,26 @@ window.FOKET_FAQ = {
       }
     },
     {
-      id: 'daily-vs-select', cat: 'service',
+      id: 'which-products', cat: 'service',
       q: {
-        ko: '데일리 시그널과 셀렉트 시그널은 무엇이 다른가요?',
-        en: 'What is the difference between Daily Signal and Select Signal?',
-        de: 'Was ist der Unterschied zwischen Daily Signal und Select Signal?',
-        ja: 'デイリーシグナルとセレクトシグナルの違いは何ですか？',
-        zh: '每日信号和精选信号有什么区别？',
-        fr: 'Quelle est la différence entre Daily Signal et Select Signal ?',
-        es: '¿Qué diferencia hay entre Daily Signal y Select Signal?',
-        ru: 'Чем Daily Signal отличается от Select Signal?'
+        ko: "어떤 종목의 신호를 받나요?",
+        en: "Which products do I get signals for?",
+        de: "Für welche Kontrakte erhalte ich Signale?",
+        ja: "どの銘柄のシグナルを受け取れますか？",
+        zh: "我会收到哪些品种的信号？",
+        fr: "Pour quels contrats est-ce que je reçois des signaux ?",
+        es: "¿De qué contratos recibo señales?",
+        ru: "По каким инструментам я получаю сигналы?"
       },
       a: {
-        ko: '• 포켓 데일리 시그널: 시스템이 매일 선별한 해외선물 1종목과 한국선물(코스피200) 1종목, 총 2종목의 신호를 받습니다. 해외선물 종목은 날마다 바뀔 수 있습니다.\n• 포켓 셀렉트 시그널: 포켓이 운용하는 종목 가운데 원하는 1종목을 고르시면, 그 종목에서 검증 결과가 가장 우수한 시스템의 신호를 보내 드립니다.\n두 서비스의 요금은 같습니다.',
-        en: '• Foket Daily Signal: signals for 2 symbols, one overseas futures symbol selected by the system each day and one Korean futures symbol (KOSPI 200). The overseas symbol may change from day to day.\n• Foket Select Signal: choose any one symbol that Foket trades, and you receive signals from the system with the best verified results on that symbol.\nBoth services cost the same.',
-        de: '• Foket Daily Signal: Signale für 2 Symbole – ein täglich vom System ausgewählter ausländischer Future und ein koreanischer Future (KOSPI 200). Der ausländische Future kann täglich wechseln.\n• Foket Select Signal: Wählen Sie ein von Foket gehandeltes Symbol, und Sie erhalten die Signale des Systems mit den besten geprüften Ergebnissen für dieses Symbol.\nBeide Dienste kosten gleich viel.',
-        ja: '• Foketデイリーシグナル：システムが毎日選ぶ海外先物1銘柄と韓国先物（KOSPI200）1銘柄、計2銘柄のシグナルを受け取れます。海外先物の銘柄は日によって変わることがあります。\n• Foketセレクトシグナル：Foketが運用する銘柄の中からお好きな1銘柄を選ぶと、その銘柄で検証結果が最も優れたシステムのシグナルをお届けします。\n2つのサービスの料金は同じです。',
-        zh: '• Foket 每日信号：接收系统每天筛选的 1 个海外期货品种和 1 个韩国期货品种（KOSPI200），共 2 个品种的信号。海外期货品种可能每天不同。\n• Foket 精选信号：从 Foket 运营的品种中任选 1 个，我们会发送该品种上验证结果最优的系统信号。\n两项服务价格相同。',
-        fr: '• Foket Daily Signal : des signaux sur 2 symboles, un future étranger choisi chaque jour par le système et un future coréen (KOSPI 200). Le symbole étranger peut changer d’un jour à l’autre.\n• Foket Select Signal : choisissez un symbole parmi ceux que Foket traite, et vous recevez les signaux du système ayant les meilleurs résultats vérifiés sur ce symbole.\nLes deux services ont le même tarif.',
-        es: '• Foket Daily Signal: señales para 2 símbolos, un futuro extranjero elegido cada día por el sistema y un futuro coreano (KOSPI 200). El símbolo extranjero puede cambiar de un día a otro.\n• Foket Select Signal: elija un símbolo de los que opera Foket y recibirá las señales del sistema con los mejores resultados verificados en ese símbolo.\nAmbos servicios tienen el mismo precio.',
-        ru: '• Foket Daily Signal: сигналы по 2 инструментам — один зарубежный фьючерс, который система выбирает каждый день, и один корейский фьючерс (KOSPI 200). Зарубежный инструмент может меняться день ото дня.\n• Foket Select Signal: выберите один инструмент из тех, которыми торгует Foket, и получайте сигналы системы с лучшими проверенными результатами по нему.\nСтоимость обоих сервисов одинакова.'
+        ko: "포켓 시그널은 포켓이 고른 3종목의 진입·청산 신호를 회원 모두에게 보내 드립니다. 한국선물·해외선물 구분 없이 성과로 고른 3종목이며, 종목을 직접 고르실 필요가 없습니다.\n매일 같은 3종목이라 오늘 어떤 종목이 거래될지 미리 알 수 있습니다. 지금 3종목은 홈페이지 첫 화면의 수익율 현황 카드에서 확인하실 수 있습니다.\n종목은 성과에 따라 바뀔 수 있으며, 바뀌면 미리 알려 드리고 홈페이지 카드와 실적도 새 3종목 기준으로 바뀝니다.",
+        en: "Foket Signal sends entry and exit signals for all 3 products Foket has selected to every member. They are chosen by performance, Korean or overseas futures alike, and you do not need to choose.\nBecause they are the same 3 every day, you know in advance what will be traded. The current 3 are shown on the return status cards on our home page.\nThe products may change based on performance; we will tell you in advance, and the cards and track record will switch to the new 3.",
+        de: "Foket Signal sendet allen Mitgliedern die Ein- und Ausstiegssignale der 3 von Foket ausgewählten Kontrakte. Sie werden nach Performance gewählt, koreanisch wie ausländisch, und Sie müssen nichts auswählen.\nDa es täglich dieselben 3 sind, wissen Sie vorab, was gehandelt wird. Die aktuellen 3 sehen Sie auf den Karten auf unserer Startseite.\nDie Kontrakte können sich nach Performance ändern; wir informieren Sie vorab, und Karten und Bilanz wechseln auf die neuen 3.",
+        ja: "フォケット・シグナルは、フォケットが選んだ3銘柄のエントリー・決済シグナルを会員全員にお送りします。韓国・海外先物の区別なく成績で選んだ3銘柄で、銘柄を選ぶ必要はありません。\n毎日同じ3銘柄なので、今日どの銘柄が取引されるか事前に分かります。現在の3銘柄はトップページのカードで確認できます。\n銘柄は成績により変わることがあり、変わる場合は事前にお知らせし、カードと実績も新しい3銘柄基準に変わります。",
+        zh: "Foket 信号向所有会员发送 Foket 选定的3个品种的开仓·平仓信号。这3个品种不分韩国与海外期货，按业绩选出，您无需自己选择。\n每天都是同样的3个品种，可以提前知道今天会交易什么。当前3个品种可在首页的卡片中查看。\n品种可能根据业绩调整；调整时会提前通知，卡片和业绩也会改为新的3个品种。",
+        fr: "Foket Signal envoie à tous les membres les signaux d’entrée et de sortie des 3 contrats sélectionnés par Foket. Ils sont choisis selon la performance, coréens ou étrangers, et vous n’avez rien à choisir.\nComme ce sont les mêmes 3 chaque jour, vous savez à l’avance ce qui sera traité. Les 3 actuels figurent sur les cartes de notre page d’accueil.\nLes contrats peuvent changer selon la performance ; nous vous prévenons à l’avance, et les cartes et l’historique passent aux 3 nouveaux.",
+        es: "Foket Signal envía a todos los miembros las señales de entrada y salida de los 3 contratos elegidos por Foket. Se eligen por rendimiento, coreanos o extranjeros, y no tiene que elegir nada.\nComo son los mismos 3 cada día, sabe de antemano qué se operará. Los 3 actuales aparecen en las tarjetas de nuestra página de inicio.\nLos contratos pueden cambiar según el rendimiento; le avisaremos con antelación y las tarjetas y el historial pasarán a los 3 nuevos.",
+        ru: "Foket Signal отправляет всем участникам сигналы на вход и выход по 3 инструментам, выбранным Foket. Они отобраны по результатам, корейские и зарубежные фьючерсы без разделения, выбирать ничего не нужно.\nЭто одни и те же 3 инструмента каждый день, поэтому вы заранее знаете, чем будут торговать. Текущие 3 показаны на карточках на главной странице.\nИнструменты могут меняться по результатам; мы заранее предупредим, а карточки и статистика перейдут на новые 3."
       }
     },
     {
@@ -106,14 +106,14 @@ window.FOKET_FAQ = {
         ru: 'Как подать заявку на пробный период?'
       },
       a: {
-        ko: '텔레그램 상담 봇 [@foket_center_bot](https://t.me/foket_center_bot)에서 신청하시면 됩니다. 데일리 시그널이든 셀렉트 시그널이든 10거래일 동안 무료로 직접 확인해 보실 수 있습니다.',
-        en: 'Apply through our Telegram bot [@foket_center_bot](https://t.me/foket_center_bot). You can try either Daily Signal or Select Signal free for 10 trading days.',
-        de: 'Beantragen Sie ihn über unseren Telegram-Bot [@foket_center_bot](https://t.me/foket_center_bot). Sie können Daily Signal oder Select Signal 10 Handelstage lang kostenlos testen.',
-        ja: 'Telegram相談ボット[@foket_center_bot](https://t.me/foket_center_bot)からお申し込みください。デイリーシグナルでもセレクトシグナルでも、10取引日のあいだ無料でお試しいただけます。',
-        zh: '请通过 Telegram 咨询机器人 [@foket_center_bot](https://t.me/foket_center_bot) 申请。每日信号或精选信号均可免费体验 10 个交易日。',
-        fr: 'Faites la demande via notre bot Telegram [@foket_center_bot](https://t.me/foket_center_bot). Vous pouvez essayer Daily Signal ou Select Signal gratuitement pendant 10 jours de bourse.',
-        es: 'Solicítela a través de nuestro bot de Telegram [@foket_center_bot](https://t.me/foket_center_bot). Puede probar Daily Signal o Select Signal gratis durante 10 días hábiles de mercado.',
-        ru: 'Подайте заявку через наш Telegram-бот [@foket_center_bot](https://t.me/foket_center_bot). Daily Signal или Select Signal можно бесплатно попробовать в течение 10 торговых дней.'
+        ko: "텔레그램 상담 봇 [@foket_center_bot](https://t.me/foket_center_bot)에서 신청하시면 됩니다. 포켓 시그널 3종목의 신호를 10거래일 동안 무료로 받아 보며 직접 확인하실 수 있습니다.",
+        en: "Apply through our Telegram bot [@foket_center_bot](https://t.me/foket_center_bot). You receive Foket Signal for all 3 products free for 10 trading days.",
+        de: "Beantragen Sie ihn über unseren Telegram-Bot [@foket_center_bot](https://t.me/foket_center_bot). Sie erhalten Foket Signal für alle 3 Kontrakte 10 Handelstage lang kostenlos.",
+        ja: "Telegram相談ボット[@foket_center_bot](https://t.me/foket_center_bot)からお申し込みください。フォケット・シグナル3銘柄のシグナルを10取引日のあいだ無料でお試しいただけます。",
+        zh: "请通过 Telegram 咨询机器人 [@foket_center_bot](https://t.me/foket_center_bot) 申请。可免费接收 Foket 信号全部3个品种的信号10个交易日。",
+        fr: "Faites la demande via notre bot Telegram [@foket_center_bot](https://t.me/foket_center_bot). Vous recevez gratuitement Foket Signal pour les 3 contrats pendant 10 jours de bourse.",
+        es: "Solicítela a través de nuestro bot de Telegram [@foket_center_bot](https://t.me/foket_center_bot). Recibirá gratis Foket Signal de los 3 contratos durante 10 días hábiles de mercado.",
+        ru: "Подайте заявку через наш Telegram-бот [@foket_center_bot](https://t.me/foket_center_bot). Вы бесплатно получаете Foket Signal по всем 3 инструментам в течение 10 торговых дней."
       }
     },
     {
@@ -177,14 +177,14 @@ window.FOKET_FAQ = {
         ru: 'Сколько это стоит?'
       },
       a: {
-        ko: '데일리 시그널과 셀렉트 시그널 모두 20거래일 50만원(해외 고객은 $300)입니다. 부가세는 별도입니다.',
-        en: 'Both Daily Signal and Select Signal cost KRW 500,000 (or $300) per 20 trading days. VAT is not included.',
-        de: 'Daily Signal und Select Signal kosten jeweils 500.000 KRW (bzw. 300 $) pro 20 Handelstage, zzgl. MwSt.',
-        ja: 'デイリーシグナル、セレクトシグナルともに20取引日で50万ウォン（海外のお客様は$300）です。付加価値税は別途です。',
-        zh: '每日信号和精选信号均为每 20 个交易日 50 万韩元（海外客户 300 美元），不含增值税。',
-        fr: 'Daily Signal et Select Signal coûtent chacun 500 000 KRW (ou 300 $) pour 20 jours de bourse, TVA non comprise.',
-        es: 'Daily Signal y Select Signal cuestan 500.000 KRW (o 300 $) por 20 días hábiles de mercado. IVA no incluido.',
-        ru: 'Daily Signal и Select Signal стоят 500 000 KRW (или $300) за 20 торговых дней. НДС не включён.'
+        ko: "포켓 시그널(3종목 신호 모두 포함)은 20거래일 50만원(해외 고객은 $300)입니다. 부가세는 별도입니다.",
+        en: "Foket Signal (signals for all 3 products) costs KRW 500,000 (or $300) per 20 trading days. VAT is not included.",
+        de: "Foket Signal (Signale aller 3 Kontrakte) kostet 500.000 KRW (bzw. 300 $) pro 20 Handelstage, zzgl. MwSt.",
+        ja: "フォケット・シグナル（3銘柄のシグナルすべて含む）は20取引日で50万ウォン（海外のお客様は$300）です。付加価値税は別途です。",
+        zh: "Foket 信号（含全部3个品种信号）为每 20 个交易日 50 万韩元（海外客户 300 美元），不含增值税。",
+        fr: "Foket Signal (signaux des 3 contrats) coûte 500 000 KRW (ou 300 $) pour 20 jours de bourse, TVA non comprise.",
+        es: "Foket Signal (señales de los 3 contratos) cuesta 500.000 KRW (o 300 $) por 20 días hábiles de mercado. IVA no incluido.",
+        ru: "Foket Signal (сигналы по всем 3 инструментам) стоит 500 000 KRW (или $300) за 20 торговых дней. НДС не включён."
       }
     },
     {
@@ -328,26 +328,26 @@ window.FOKET_FAQ = {
       }
     },
     {
-      id: 'change-symbol', cat: 'signals',
+      id: 'picks-change', cat: 'signals',
       q: {
-        ko: '셀렉트 시그널 종목은 바꿀 수 있나요?',
-        en: 'Can I change my Select Signal symbol?',
-        de: 'Kann ich das Symbol bei Select Signal wechseln?',
-        ja: 'セレクトシグナルの銘柄は変更できますか？',
-        zh: '精选信号的品种可以更换吗？',
-        fr: 'Puis-je changer de symbole avec Select Signal ?',
-        es: '¿Puedo cambiar el símbolo de Select Signal?',
-        ru: 'Можно ли сменить инструмент в Select Signal?'
+        ko: "3종목은 바뀌기도 하나요?",
+        en: "Do the 3 products ever change?",
+        de: "Ändern sich die 3 Kontrakte?",
+        ja: "3銘柄は変わることがありますか？",
+        zh: "3个品种会变吗？",
+        fr: "Les 3 contrats peuvent-ils changer ?",
+        es: "¿Pueden cambiar los 3 contratos?",
+        ru: "Могут ли 3 инструмента меняться?"
       },
       a: {
-        ko: '네. 이용 중에도 종목을 바꾸실 수 있습니다. 상담 텔레그램으로 요청해 주십시오.',
-        en: 'Yes. You can change the symbol while using the service. Just ask on Telegram.',
-        de: 'Ja. Sie können das Symbol auch während der Nutzung wechseln. Schreiben Sie uns einfach per Telegram.',
-        ja: 'はい。ご利用中でも銘柄を変更できます。Telegramでお申し付けください。',
-        zh: '可以。使用期间也可以更换品种，请通过 Telegram 告诉我们。',
-        fr: 'Oui. Vous pouvez changer de symbole en cours d’utilisation. Il suffit de le demander sur Telegram.',
-        es: 'Sí. Puede cambiar el símbolo durante el uso del servicio. Solo pídalo por Telegram.',
-        ru: 'Да. Инструмент можно сменить в любое время. Просто напишите нам в Telegram.'
+        ko: "네. 성과에 따라 3종목이 바뀔 수 있습니다. 바뀔 때는 미리 알려 드리고, 회원님은 따로 하실 일 없이 새 3종목의 신호를 받게 됩니다. 홈페이지 카드와 실적도 새 3종목 기준으로 바뀝니다.",
+        en: "Yes. The 3 products may change based on performance. We tell you in advance, and you start receiving the new 3 without doing anything. The home page cards and track record switch to the new 3 as well.",
+        de: "Ja. Die 3 Kontrakte können sich nach Performance ändern. Wir informieren Sie vorab, und Sie erhalten ohne Ihr Zutun die Signale der neuen 3. Karten und Bilanz auf der Website wechseln ebenfalls.",
+        ja: "はい。成績により3銘柄が変わることがあります。変わる際は事前にお知らせし、会員様は何もしなくても新しい3銘柄のシグナルを受け取れます。ホームページのカードと実績も新しい3銘柄基準に変わります。",
+        zh: "会。3个品种可能根据业绩调整。调整前会提前通知，您无需任何操作即可接收新3个品种的信号。首页卡片和业绩也会改为新的3个品种。",
+        fr: "Oui. Les 3 contrats peuvent changer selon la performance. Nous vous prévenons à l’avance et vous recevez les signaux des 3 nouveaux sans rien faire. Les cartes et l’historique du site changent aussi.",
+        es: "Sí. Los 3 contratos pueden cambiar según el rendimiento. Le avisamos con antelación y empezará a recibir las señales de los 3 nuevos sin hacer nada. Las tarjetas y el historial de la web también cambian.",
+        ru: "Да. Инструменты могут меняться по результатам. Мы заранее предупредим, и вы без каких-либо действий начнёте получать сигналы по новым 3. Карточки и статистика на сайте тоже обновятся."
       }
     },
     {

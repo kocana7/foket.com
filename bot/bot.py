@@ -61,8 +61,26 @@ TRIAL_NOTICE_DAY = int(os.environ.get("TRIAL_NOTICE_DAY", "8"))
 RENEW_NOTICE_BEFORE = int(os.environ.get("RENEW_NOTICE_BEFORE", "3"))
 DB_PATH = os.environ.get("DB_PATH", os.path.join(HERE, "foket_bot.db"))
 HOLIDAYS_PATH = os.path.join(HERE, "holidays.txt")
-SERVICES = {"daily": "데일리", "select": "셀렉트"}
-DAILY_COL = int(os.environ.get("DAILY_COL", "7"))   # 0=A열 … 7=H열: Y 표시 = 오늘 데일리 종목
+SERVICES = {"daily": "데일리(이전)", "select": "셀렉트(이전)", "picks": "포켓 시그널 3종목"}
+DAILY_COL = int(os.environ.get("DAILY_COL", "7"))   # 0=A열 … 7=H열: Y 표시 = 예전 데일리 종목 (이전 데일리 회원 남은 기간용)
+# 포켓 시그널 3종목 (크림슨 12/25): 한국·해외 구분 없이 3종목, 이용 중 회원 모두에게 3종목 신호를 보냄.
+# 종목은 public/picks.json 한 곳에서 정함 (홈페이지 카드·실적·결과 글과 같은 파일). 파일이 바뀌면 다시 읽음.
+PICKS_PATH = os.environ.get("PICKS_PATH", os.path.join(HERE, "..", "public", "picks.json"))
+_PICKS = {"mtime": None, "codes": ["K200", "NQ", "GC"]}
+
+
+def pick_codes():
+    """지금 포켓 시그널 3종목의 봇 종목코드. picks.json 을 못 읽으면 마지막으로 읽은 값."""
+    try:
+        m = os.path.getmtime(PICKS_PATH)
+        if m != _PICKS["mtime"]:
+            with open(PICKS_PATH, encoding="utf-8") as f:
+                codes = [str(x["code"]).strip().upper() for x in json.load(f)["picks"] if x.get("code")]
+            if codes:
+                _PICKS.update(mtime=m, codes=codes)
+    except Exception as e:
+        log.warning("picks.json 읽기 실패: %s", e)
+    return list(_PICKS["codes"])
 
 LANGS = {"ko": "한국어", "en": "English", "ja": "日本語", "zh": "中文",
          "ru": "Русский", "es": "Español", "de": "Deutsch", "fr": "Français"}
@@ -160,6 +178,11 @@ def migrate_db():
             c.execute("ALTER TABLE users ADD COLUMN edu_start_req TEXT DEFAULT ''")
         if "src" not in cols:
             c.execute("ALTER TABLE users ADD COLUMN src TEXT DEFAULT ''")       # 처음 들어온 경로 (/start 뒤 값, 예: kakao)
+        if "legacy_until" not in cols:
+            # 3종목 통합(12/25): 이용 중인 데일리·셀렉트 회원은 지금 기간이 끝날 때까지 예전 종목도 계속 받음
+            c.execute("ALTER TABLE users ADD COLUMN legacy_until TEXT DEFAULT ''")
+            c.execute("UPDATE users SET legacy_until = CASE WHEN status='trial' THEN COALESCE(trial_end,'') "
+                      "ELSE COALESCE(paid_end,'') END WHERE status IN ('trial','paid') AND service IN ('daily','select')")
         pcols = [r[1] for r in c.execute("PRAGMA table_info(positions)")]
         if "src" not in pcols:
             c.execute("ALTER TABLE positions ADD COLUMN src TEXT DEFAULT ''")   # 보낸 엑셀 파일 이름
@@ -210,20 +233,16 @@ T = {
                    "Only your own account's number can be accepted. Please tap the button below."),
  "phone_used": ("이 휴대폰 번호로 이미 무료체험을 이용하셨습니다. 무료체험은 1인 1회입니다. 유료 이용을 원하시면 '결제하기'를 눌러 주세요.",
                 "This phone number has already used the free trial (one per person). Tap 'Pay' to subscribe."),
- "ask_service": ("받으실 서비스를 골라 주세요. 언제든 메뉴에서 바꿀 수 있습니다.\n\n"
-                 "• 데일리: 포켓이 매일 고른 해외선물 1종목 + 한국선물(코스피200) 1종목, 모두 2종목\n"
-                 "• 셀렉트: 회원님이 직접 고른 1종목 (매일 바꿀 수 있음)",
-                 "Choose a service. You can change it any time from the menu.\n\n"
-                 "• Daily: one overseas future picked by Foket each day + one Korean future (KOSPI200), 2 products\n"
-                 "• Select: one product of your choice (changeable every day)"),
- "btn_daily": ("데일리 (포켓 선정 해외 1 + 한국 1)", "Daily (Foket pick + KOSPI200)"),
- "btn_select": ("셀렉트 (내가 고른 1종목)", "Select (1 product of my choice)"),
- "now_daily": ("데일리로 설정되었습니다. 포켓이 매일 고른 해외선물 1종목 + 코스피200 신호를 받습니다.",
-               "Set to Daily: Foket's daily overseas pick + KOSPI200."),
- "now_select": ("셀렉트로 설정되었습니다. 받는 종목: {code}\n다른 종목으로 바꾸려면 메뉴의 '서비스·종목 바꾸기'를 누르세요.",
-                "Set to Select: {code}\nTo change it, tap 'Change service' in the menu."),
- "no_products": ("종목 목록을 준비 중입니다. 우선 데일리로 설정하고, 준비되면 셀렉트로 바꾸실 수 있습니다.",
-                 "The product list is not ready yet. You are set to Daily for now."),
+ "svc_intro": ("[포켓 시그널]\n포켓이 고른 3종목의 진입·청산 신호를 모두 보내 드립니다. 종목을 따로 고르실 필요가 없습니다.\n"
+               "지금 3종목: {picks}\n(종목이 바뀌면 미리 알려 드립니다.)",
+               "[Foket Signal]\nYou receive entry and exit signals for all 3 products Foket has selected. No need to pick one.\n"
+               "Current 3 products: {picks}\n(We will tell you in advance if they change.)"),
+ "my_picks": ("[받는 종목]\n포켓 시그널 3종목: {picks}\n3종목 모두 텔레그램으로 진입·청산 신호를 보내 드립니다.",
+              "[Your products]\nFoket Signal 3 products: {picks}\nYou receive entry and exit signals for all 3 on Telegram."),
+ "my_picks_legacy": ("\n\n기존 회원 혜택: {until}까지는 이전에 받던 종목({extra})도 함께 보내 드립니다.",
+                     "\n\nExisting member: until {until} you also keep the products you had before ({extra})."),
+ "legacy_over": ("[안내] 이전 서비스(데일리·셀렉트) 기간이 끝나 오늘부터 포켓 시그널 3종목({picks}) 신호를 보내 드립니다.",
+                 "[Notice] Your previous plan (Daily/Select) period has ended. From today you receive the Foket Signal 3 products ({picks})."),
  "terms": ("[위험 고지 및 약관]\n"
            "1. 포켓 신호는 투자 판단을 돕는 참고 정보이며, 매매 여부와 결과의 책임은 이용자에게 있습니다.\n"
            "2. 선물 거래는 원금 이상의 손실이 날 수 있습니다. 과거 성과는 미래 수익을 보장하지 않습니다.\n"
@@ -273,30 +292,25 @@ T = {
  "forwarded": ("담당자에게 전달했습니다. 답변이 오면 이 대화창으로 보내 드립니다.",
                "Your message has been forwarded to our staff. The reply will come here."),
  "signal_head": ("[포켓 신호]", "[Foket signal]"),
- "signal_head_daily": ("[포켓 신호 · 데일리]", "[Foket signal · Daily]"),
- "signal_head_select": ("[포켓 신호 · 셀렉트]", "[Foket signal · Select]"),
  "btn_edu": ("ROF 교육 신청", "ROF course"),
- "edu_info": ("[포켓 ROF 이론 교육]\n수강료: {krw}원 (해외 수강생 ${usd})\n"
-              "수강생은 원하시는 날부터 {n}거래일 동안 데일리 또는 셀렉트 시그널을 받습니다.\n\n"
+ "edu_info3": ("[포켓 ROF 이론 교육]\n수강료: {krw}원 (해외 수강생 ${usd})\n"
+              "수강생은 원하시는 날부터 {n}거래일 동안 포켓 시그널(3종목)을 받습니다.\n\n"
               "국내 계좌이체: {bank}\n해외: {overseas}\n\n입금하신 뒤 아래 버튼을 눌러 주세요.",
               "[Foket ROF course]\nFee: KRW {krw} (overseas students USD {usd})\n"
-              "Students receive Daily or Select signals for {n} trading days from the date they choose.\n\n"
+              "Students receive Foket Signal (3 products) for {n} trading days from the date they choose.\n\n"
               "Korean bank transfer: {bank}\nOverseas: {overseas}\n\nAfter paying, tap the button below."),
  "btn_edu_paid": ("교육비 입금했습니다", "I have paid the course fee"),
  "ask_edu_start": ("신호를 받기 시작할 날짜를 적어 주세요 (예: 2026-12-01). 바로 시작하려면 '바로'라고 적어 주세요.",
                    "Enter the date to start receiving signals (e.g. 2026-12-01), or type 'now'."),
  "bad_date": ("날짜를 2026-12-01 처럼 적어 주세요.", "Please enter a date like 2026-12-01."),
- "edu_ok": ("교육비 입금이 확인되었습니다. ROF 교육회원으로 {start}부터 {end}까지 ({n}거래일) 신호를 보내 드립니다.\n"
-            "데일리/셀렉트는 메뉴의 '서비스·종목 바꾸기'에서 언제든 고르실 수 있습니다.",
-            "Course payment confirmed. As an ROF student you will receive signals from {start} to {end} ({n} trading days).\n"
-            "Choose Daily or Select any time with 'Change service' in the menu."),
+ "edu_ok3": ("교육비 입금이 확인되었습니다. ROF 교육회원으로 {start}부터 {end}까지 ({n}거래일) 포켓 시그널 3종목 신호를 보내 드립니다.",
+             "Course payment confirmed. As an ROF student you will receive Foket Signal (3 products) from {start} to {end} ({n} trading days)."),
  "status_edu": ("ROF 교육회원: {start} ~ {end}", "ROF student: {start} ~ {end}"),
  "btn_position": ("현재 포지션 보기", "Current position"),
  "position_head": ("[현재 포지션] {at} 기준", "[Current position] as of {at}"),
  "position_none": ("아직 받은 포지션 정보가 없습니다. 잠시 뒤 다시 눌러 주세요.", "No position data yet. Please try again shortly."),
  "position_stale": ("(엑셀 연결이 {min}분째 끊겨 있어 최신 정보가 아닐 수 있습니다)", "(Data may be outdated: no update for {min} min)"),
- "ask_symbols": ("받으실 종목 1개를 눌러 주세요.", "Tap the one product you want."),
- "btn_symbols": ("서비스·종목 바꾸기", "Change service"),
+ "btn_picks": ("받는 종목 보기", "My products"),
  "my_symbols": ("받는 종목: {codes}", "Products: {codes}"),
  "members_only": ("체험 또는 유료 이용 중인 회원만 볼 수 있습니다.", "Available to trial or paid members only."),
 }
@@ -351,7 +365,7 @@ def menu(lang):
     return KM([[B(t(lang, "btn_position"), callback_data="position")],
                [B(t(lang, "btn_trial"), callback_data="trial")],
                [B(t(lang, "btn_price"), callback_data="price"), B(t(lang, "btn_pay"), callback_data="pay")],
-               [B(t(lang, "btn_status"), callback_data="status"), B(t(lang, "btn_symbols"), callback_data="symbols")],
+               [B(t(lang, "btn_status"), callback_data="status"), B(t(lang, "btn_picks"), callback_data="symbols")],
                [B(t(lang, "btn_edu"), callback_data="edu"), B(t(lang, "btn_lang"), callback_data="lang")]])
 
 
@@ -401,32 +415,14 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return await q.message.reply_text(t(lang, "trial_used"), reply_markup=menu(lang))
         upsert_user(uid, step="name")
         return await q.message.reply_text(t(lang, "ask_name"))
-    if data == "symbols":   # 메뉴: 데일리 <-> 셀렉트, 종목 바꾸기 (언제든)
-        upsert_user(uid, step="change")
-        return await q.message.reply_text(t(lang, "ask_service"), reply_markup=service_kb(lang))
-    if data.startswith("svc:"):
-        svc = data.split(":")[1]
-        signup = u["step"] == "service"
-        if svc == "select":
-            if all_codes():
-                upsert_user(uid, step="pick_signup" if signup else "pick")
-                return await q.message.reply_text(t(lang, "ask_symbols"),
-                                                  reply_markup=symbol_kb(lang, split_codes(u["symbols"])))
-            await q.message.reply_text(t(lang, "no_products"))
-        upsert_user(uid, service="daily", step="terms" if signup else None)
-        if signup:
+    # 메뉴 '받는 종목 보기'. svc:/sym: 은 예전 데일리·셀렉트 선택 버튼 (대화창에 남은 옛 버튼을 눌러도 3종목 안내)
+    if data == "symbols" or data.startswith(("svc:", "sym:")):
+        if u["step"] in ("service", "pick_signup"):     # 옛 가입 화면에서 누름 → 약관으로
+            upsert_user(uid, service="picks", step="terms")
             return await send_terms(q.message, lang)
-        return await q.message.reply_text(t(lang, "now_daily"), reply_markup=menu(lang))
-    if data.startswith("sym:"):
-        code = data[4:]
-        if code not in [c for c, _ in all_codes()]:
-            return
-        signup = u["step"] == "pick_signup"
-        upsert_user(uid, service="select", symbols=code, step="terms" if signup else None)
-        await q.edit_message_text(t(lang, "now_select", code=code_name(code)))
-        if signup:
-            return await send_terms(q.message, lang)
-        return await q.message.reply_text(t(lang, "welcome"), reply_markup=menu(lang))
+        if u["step"] in ("change", "pick"):
+            upsert_user(uid, step=None)
+        return await q.message.reply_text(my_picks_text(u, lang), reply_markup=menu(lang))
     if data == "disagree":
         upsert_user(uid, step=None)
         return await q.message.reply_text(t(lang, "welcome"), reply_markup=menu(lang))
@@ -437,8 +433,7 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     status="trial_pending", step=None)
         await q.message.reply_text(t(lang, "trial_requested"))
         u = get_user(uid)
-        await admin_send(ctx, f"[무료체험 신청]\n{who(u)}\n서비스: {SERVICES.get(u['service'], u['service'])}"
-                              f"{' (' + u['symbols'] + ')' if u['service'] == 'select' else ''}\n"
+        await admin_send(ctx, f"[무료체험 신청]\n{who(u)}\n서비스: 포켓 시그널 3종목 ({', '.join(pick_codes())})\n"
                               f"연락처: {u['phone']}\n언어: {LANGS.get(u['lang'])}",
                          KM([[B("승인", callback_data=f"adm:trial_ok:{uid}"),
                               B("거절", callback_data=f"adm:trial_no:{uid}")]]))
@@ -449,7 +444,7 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             reply_markup=KM([[B(t(lang, "btn_paid"), callback_data="paid")]]))
     if data == "edu":
         return await q.message.reply_text(
-            t(lang, "edu_info", krw=EDU_PRICE_KRW, usd=EDU_PRICE_USD, n=EDU_DAYS, bank=BANK_INFO, overseas=OVERSEAS_INFO),
+            t(lang, "edu_info3", krw=EDU_PRICE_KRW, usd=EDU_PRICE_USD, n=EDU_DAYS, bank=BANK_INFO, overseas=OVERSEAS_INFO),
             reply_markup=KM([[B(t(lang, "btn_edu_paid"), callback_data="edu_paid")]]))
     if data == "edu_paid":
         upsert_user(uid, step="edu_start")
@@ -465,19 +460,21 @@ async def send_terms(message, lang):
         [B(t(lang, "btn_disagree"), callback_data="disagree")]]))
 
 
-def service_kb(lang):
-    return KM([[B(t(lang, "btn_daily"), callback_data="svc:daily")],
-               [B(t(lang, "btn_select"), callback_data="svc:select")]])
-
-
 def code_name(code):
     n = dict(all_codes()).get(code, "")
     return f"{code} {n}" if n and n != code else code
 
 
-def symbol_kb(lang, chosen):
-    btns = [B(("✅ " if c in chosen else "") + code_name(c), callback_data=f"sym:{c}") for c, _ in all_codes()]
-    return KM([btns[i:i + 2] for i in range(0, len(btns), 2)])
+def picks_text():
+    return " · ".join(code_name(c) for c in pick_codes())
+
+
+def my_picks_text(u, lang):
+    s = t(lang, "my_picks", picks=picks_text())
+    extra = legacy_extra(u)
+    if extra:
+        s += t(lang, "my_picks_legacy", until=row_get(u, "legacy_until"), extra=", ".join(code_name(c) for c in extra))
+    return s
 
 
 def status_text(u, lang):
@@ -540,9 +537,10 @@ async def got_phone(update, uid, phone):
         await update.message.reply_text(t(lang, "phone_used"), reply_markup=ReplyKeyboardRemove())
         await update.message.reply_text(t(lang, "welcome"), reply_markup=menu(lang))
         return
-    upsert_user(uid, phone=phone, step="service")
+    upsert_user(uid, phone=phone, service="picks", step="terms")
     await update.message.reply_text("✓", reply_markup=ReplyKeyboardRemove())
-    await update.message.reply_text(t(lang, "ask_service"), reply_markup=service_kb(lang))
+    await update.message.reply_text(t(lang, "svc_intro", picks=picks_text()))
+    await send_terms(update.message, lang)
 
 
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -613,26 +611,34 @@ def is_position_ask(text):
 
 
 # ---------------------------------------------------------------- AI 상담
-FAQ = f"""You are the customer support assistant of Foket.com (포켓닷컴), a Korean system-trading signal service.
+FAQ_TMPL = """You are the customer support assistant of Foket.com (포켓닷컴), a Korean system-trading signal service.
 Facts:
-- Signals: one overseas futures product (selected daily) + KOSPI200 futures, sent via this Telegram bot.
-- Services (members can switch any time from the menu button 'Change service'):
-  Daily (데일리) = one overseas futures product Foket selects each day + one Korean future (KOSPI200), 2 products.
-  Select (셀렉트) = exactly one product the member picks from all products Foket covers; can be changed every day.
-- Free trial: {TRIAL_DAYS} trading days, starting the next trading day after approval, once per Telegram account.
-  Apply with the 'Free trial' button (name, phone, service, agree to risk disclosure).
-- Paid pass: {PAID_DAYS} trading days, KRW {PRICE_KRW} by Korean bank transfer or USD {PRICE_USD} overseas. Use the 'Pay' button.
-- ROF theory course (포켓 ROF 교육): KRW {EDU_PRICE_KRW} (overseas USD {EDU_PRICE_USD}). Students get Daily or Select
-  signals for {EDU_DAYS} trading days from a start date they choose. Apply with the 'ROF course' menu button.
+- Service: one service, "Foket Signal" (포켓 시그널). Every member receives entry and exit signals for all 3 products
+  Foket has selected, Korean and overseas futures alike, via this Telegram bot. Members do not pick products.
+  Current 3 products: {picks}. Foket may change the 3 products; members are told in advance.
+  The old "Daily" (데일리) and "Select" (셀렉트) services no longer exist. Members who joined before keep the products
+  they had until their current period ends, in addition to the 3 products. Menu button 'My products' shows what they get.
+- Free trial: {trial_days} trading days, starting the next trading day after approval, once per Telegram account.
+  Apply with the 'Free trial' button (name, phone, agree to risk disclosure).
+- Paid pass: {paid_days} trading days, KRW {price_krw} by Korean bank transfer or USD {price_usd} overseas. Use the 'Pay' button.
+- ROF theory course (포켓 ROF 교육): KRW {edu_krw} (overseas USD {edu_usd}). Students get Foket Signal (3 products)
+  for {edu_days} trading days from a start date they choose. Apply with the 'ROF course' menu button.
+- Returns on the website are calculated on 3x the exchange margin as the invested capital (per 1 contract).
 - Website: https://www.foket.com (track record). Results shown are the system's signal records, calculated per 1 contract. Never say they are 'not real-money', 'simulated' or 'not a real account'; if asked, just say they are signal results per 1 contract.
 - Official Naver Cafe (Korean community: daily results, notices, ROF course): https://cafe.naver.com/kocana
 - KakaoTalk open chat (Korean): https://open.kakao.com/o/gyTDkSne · Telegram channel (daily results): https://t.me/foketcenter
 Rules:
-- Reply in the user's language ({{lang}}), short and polite. Korean replies use the ~니다 style.
+- Reply in the user's language ({lang}), short and polite. Korean replies use the ~니다 style.
 - Never promise or guarantee profits; never give personal investment advice.
 - If the question is about a specific payment problem, refunds, complaints, partnerships, legal matters,
   or anything you cannot answer from the facts, reply with exactly: ESCALATE
 """
+
+
+def faq_prompt(lang):
+    return FAQ_TMPL.format(picks=picks_text(), trial_days=TRIAL_DAYS, paid_days=PAID_DAYS, price_krw=PRICE_KRW,
+                           price_usd=PRICE_USD, edu_krw=EDU_PRICE_KRW, edu_usd=EDU_PRICE_USD, edu_days=EDU_DAYS,
+                           lang=LANGS.get(lang, "Korean"))
 
 
 async def answer_question(update, ctx, u, lang):
@@ -643,7 +649,7 @@ async def answer_question(update, ctx, u, lang):
             import anthropic
             client = anthropic.AsyncAnthropic(api_key=ANTHROPIC_KEY)
             r = await client.messages.create(
-                model=AI_MODEL, max_tokens=600, system=FAQ.replace("{lang}", LANGS.get(lang, "Korean")),
+                model=AI_MODEL, max_tokens=600, system=faq_prompt(lang),
                 messages=[{"role": "user", "content": text}])
             reply = r.content[0].text.strip()
         except Exception as e:
@@ -787,8 +793,8 @@ async def admin_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if u["status"] == "paid" and u["paid_end"] and dt.date.fromisoformat(u["paid_end"]) > e:
             e = dt.date.fromisoformat(u["paid_end"])
         upsert_user(uid, status="paid", plan="edu", paid_start=s.isoformat(), paid_end=e.isoformat(), notified="",
-                    service=u["service"] or "daily")
-        await ctx.bot.send_message(uid, t(lang, "edu_ok", start=s, end=e, n=EDU_DAYS), reply_markup=menu(lang))
+                    service=u["service"] or "picks")
+        await ctx.bot.send_message(uid, t(lang, "edu_ok3", start=s, end=e, n=EDU_DAYS), reply_markup=menu(lang))
         return await q.edit_message_text(q.message.text + f"\n\n✅ ROF 교육회원 ({s} ~ {e}, {EDU_DAYS}거래일)")
     if act == "edu_no":
         return await q.edit_message_text(q.message.text + "\n\n⏸ 미확인 (회원에게는 따로 알리지 않음)")
@@ -822,11 +828,26 @@ def daily_codes():
         return [r["code"] for r in c.execute("SELECT code FROM positions WHERE daily=1 ORDER BY rowid")]
 
 
+def row_get(u, k):
+    try:
+        return u[k]
+    except (KeyError, IndexError):
+        return None
+
+
+def legacy_extra(u):
+    """이전 데일리·셀렉트 회원이 남은 기간(legacy_until)까지 3종목 말고도 계속 받는 종목 (크림슨 12/24 '유지해')."""
+    until = row_get(u, "legacy_until") or ""
+    if not until or today_kst().isoformat() > until:
+        return []
+    old = daily_codes() if u["service"] == "daily" else (split_codes(u["symbols"])[:1] if u["service"] == "select" else [])
+    picks = pick_codes()
+    return [c for c in old if c not in picks]
+
+
 def member_codes(u):
-    """회원이 받는 종목. 데일리 = 오늘 G열에 Y 표시된 종목(해외 1 + 한국 1), 셀렉트 = 회원이 고른 종목."""
-    if u["service"] == "select":
-        return split_codes(u["symbols"])[:1]
-    return daily_codes()
+    """회원이 받는 종목 = 포켓 시그널 3종목(picks.json) + 이전 회원은 남은 기간까지 예전 종목."""
+    return pick_codes() + legacy_extra(u)
 
 
 def is_active(u):
@@ -1092,15 +1113,13 @@ async def cmd_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def broadcast_signal(app, code, text):
     sent = failed = 0
-    by_svc = {"daily": 0, "select": 0}
-    one = (code or "").upper() not in ("", "ALL")
+    legacy = 0          # 3종목이 아닌 종목을 이전 회원 혜택으로 받은 사람 수
     for u in active_members(code):
-        svc = "select" if u["service"] == "select" else "daily"
-        head = t(u["lang"], f"signal_head_{svc}") if one else t(u["lang"], "signal_head")   # 종목 신호는 데일리/셀렉트 표시
+        head = t(u["lang"], "signal_head")
         try:
             await app.bot.send_message(u["tg_id"], f"{head}\n{text}", protect_content=True)
             sent += 1
-            by_svc[svc] += 1
+            legacy += (code or "").upper() in legacy_extra(u)
         except Exception as e:
             failed += 1
             log.warning("signal to %s failed: %s", u["tg_id"], e)
@@ -1113,7 +1132,7 @@ async def broadcast_signal(app, code, text):
                   (dt.datetime.now(KST).isoformat(timespec="seconds"), code or "ALL", text, sent))
     if ADMIN_ID:   # Sean님께도 사본: 신호가 실제로 나갔는지 바로 확인
         try:
-            await send_admins(app.bot, f"[신호 발송 · {code or 'ALL'} · {sent}명 (데일리 {by_svc['daily']}명 · 셀렉트 {by_svc['select']}명)]\n{text}")
+            await send_admins(app.bot, f"[신호 발송 · {code or 'ALL'} · {sent}명" + (f" (이전 회원 혜택 {legacy}명)" if legacy else "") + f"]\n{text}")
         except Exception as e:
             log.warning("signal copy to admin failed: %s", e)
     return sent
@@ -1442,6 +1461,12 @@ async def daily_job(ctx: ContextTypes.DEFAULT_TYPE):
         uid, lang, note = u["tg_id"], u["lang"] or "ko", u["notified"] or ""
         pay_btn = KM([[B(t(lang, "btn_pay"), callback_data="pay")]])
         try:
+            lu = row_get(u, "legacy_until") or ""
+            if lu and today.isoformat() > lu:          # 이전 데일리·셀렉트 기간이 끝남 → 3종목만
+                upsert_user(uid, legacy_until="", service="picks")
+                end = u["trial_end"] if u["status"] == "trial" else u["paid_end"]
+                if end and today.isoformat() <= end:     # 갱신해서 계속 이용 중인 회원에게만 알림
+                    await ctx.bot.send_message(uid, t(lang, "legacy_over", picks=picks_text()))
             if u["status"] == "trial":
                 s, e = dt.date.fromisoformat(u["trial_start"]), dt.date.fromisoformat(u["trial_end"])
                 if today > e:
@@ -1776,8 +1801,8 @@ async def cmd_testsignal(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_memberview(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    """운영자: 회원이 '현재 포지션 보기'를 누를 때 보이는 화면을 데일리·셀렉트 회원 각각으로 미리보기.
-    /memberview  또는  /memberview GC (셀렉트 종목 지정)"""
+    """운영자: 회원이 '현재 포지션 보기'를 누를 때 보이는 화면(포켓 시그널 3종목) 미리보기.
+    /memberview GC 처럼 종목을 붙이면 그 종목을 받던 이전 셀렉트 회원 화면"""
     if update.effective_user is None or not is_admin_id(update.effective_user.id):
         return
     today = today_kst()
@@ -1789,11 +1814,11 @@ async def cmd_memberview(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             r = c.execute("SELECT symbols FROM users WHERE service='select' AND symbols != '' AND status IN ('trial','paid') LIMIT 1").fetchone()
             r2 = c.execute("SELECT code FROM positions WHERE daily=0 ORDER BY rowid LIMIT 1").fetchone()
         sel = split_codes(r["symbols"])[0] if r else (r2["code"] if r2 else "GC")
-    daily = position_text(dict(base, service="daily", symbols=""), "ko")
-    select = position_text(dict(base, service="select", symbols=sel), "ko")
-    await update.message.reply_text("[미리보기 · 데일리 회원 화면]\n\n" + daily)
-    await update.message.reply_text(f"[미리보기 · 셀렉트 회원 화면 ({sel})]\n\n" + select
-                                    + "\n\n(다른 종목으로 보기: /memberview 종목코드)")
+    main = position_text(dict(base, service="picks", symbols="", legacy_until=""), "ko")
+    await update.message.reply_text(f"[미리보기 · 회원 화면 (3종목 {', '.join(pick_codes())})]\n\n" + main)
+    if ctx.args:
+        old = position_text(dict(base, service="select", symbols=sel, legacy_until=base["paid_end"]), "ko")
+        await update.message.reply_text(f"[미리보기 · 이전 셀렉트 회원 ({sel}) 남은 기간 화면]\n\n" + old)
 
 
 async def cmd_position(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -1875,8 +1900,9 @@ def rec_text(day, rows):
     d = dt.date.fromisoformat(day)
     wd = "월화수목금토일"[d.weekday()]
     lines = [f"📊 {d:%m/%d}({wd}) 실적 확인", "엑셀 봇 시트 값입니다. 청산손익 / 장중 최저(J열)", ""]
-    for kind, flag in (("데일리", 1), ("셀렉트", 0)):
-        part = [r for r in rows if (r["daily"] and 1 or 0) == flag]
+    picks = pick_codes()
+    for kind, flag in (("포켓 시그널 3종목", 1), ("그 밖의 종목 (홈페이지 실적 기록에만 남음)", 0)):
+        part = [r for r in rows if (r["code"] in picks) == bool(flag)]
         if not part:
             continue
         lines.append(f"[{kind}]")
