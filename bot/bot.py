@@ -2181,16 +2181,13 @@ def prev_trading(d):
 
 def result_day(today, force=False):
     """그날 아침 결과 글(오픈채팅·카페)이 다루는 거래일, 없으면 None.
-    거래일: 전 거래일. 토요일: 금요일(전 거래일) 결과를 주간 결산과 따로 (크림슨 12/19).
-    그래서 월요일처럼 사이에 토요일이 낀 날은 이미 토요일에 보낸 결과라 건너뜀. force 면 언제든 전 거래일."""
-    day = prev_trading(today)
-    if force or today.weekday() == 5:
-        return day
-    if not is_trading(today):
-        return None
-    if any((day + dt.timedelta(days=i)).weekday() == 5 for i in range(1, (today - day).days)):
-        return None
-    return day
+    거래일 결과는 바로 다음 날 아침에 보냄 (일요일만 쉼): 평일 → 전날, 토요일 → 금요일 (크림슨 12/19),
+    평일 휴장일 → 전날 결과 (크림슨 12/25: 성탄절에 12/24 결과). 전날이 거래일이 아니면 이미 보낸 결과라 없음
+    (월요일, 휴장 다음 날, 금요일 휴장 뒤 토요일). force 면 언제든 전 거래일."""
+    if force:
+        return prev_trading(today)
+    day = today - dt.timedelta(days=1)
+    return day if is_trading(day) and today.weekday() != 6 else None
 
 
 def kakao_day_rows(day, recs):
@@ -2550,7 +2547,7 @@ async def cafe_check(ctx: ContextTypes.DEFAULT_TYPE):
     if kget("cafe_pause") == "1":
         return
     today = today_kst()
-    if not (is_trading(today) or today.weekday() == 5):
+    if not (result_day(today) or today.weekday() == 5):   # 결과 글이 가는 날(휴장일 포함)과 토요일 주간 결산
         return
     kid = f"{today:%Y%m%d}cafe"
     if today.weekday() == 5:                      # 토요일 주간 결산 글 (금요일 결과 글과 따로)
