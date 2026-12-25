@@ -183,6 +183,10 @@ def migrate_db():
             c.execute("ALTER TABLE users ADD COLUMN legacy_until TEXT DEFAULT ''")
             c.execute("UPDATE users SET legacy_until = CASE WHEN status='trial' THEN COALESCE(trial_end,'') "
                       "ELSE COALESCE(paid_end,'') END WHERE status IN ('trial','paid') AND service IN ('daily','select')")
+        if not c.execute("SELECT 1 FROM settings WHERE k='no_daily_v1'").fetchone():
+            # 데일리·셀렉트 개념 완전히 없앰 (크림슨 12/25): 이전 회원도 남은 기간 예외 없이 바로 3종목만 받음
+            c.execute("UPDATE users SET service='picks', legacy_until='' WHERE service IN ('daily','select')")
+            c.execute("INSERT INTO settings VALUES('no_daily_v1','1')")
         pcols = [r[1] for r in c.execute("PRAGMA table_info(positions)")]
         if "src" not in pcols:
             c.execute("ALTER TABLE positions ADD COLUMN src TEXT DEFAULT ''")   # 보낸 엑셀 파일 이름
@@ -233,16 +237,12 @@ T = {
                    "Only your own account's number can be accepted. Please tap the button below."),
  "phone_used": ("이 휴대폰 번호로 이미 무료체험을 이용하셨습니다. 무료체험은 1인 1회입니다. 유료 이용을 원하시면 '결제하기'를 눌러 주세요.",
                 "This phone number has already used the free trial (one per person). Tap 'Pay' to subscribe."),
- "svc_intro": ("[포켓 시그널]\n포켓이 고른 3종목의 진입·청산 신호를 모두 보내 드립니다. 종목을 따로 고르실 필요가 없습니다.\n"
-               "지금 3종목: {picks}\n(종목이 바뀌면 미리 알려 드립니다.)",
+ "svc_intro2": ("[포켓 시그널]\n포켓이 고른 3종목의 진입·청산 신호를 모두 보내 드립니다. 종목을 따로 고르실 필요가 없습니다.\n"
+               "지금 3종목: {picks}\n(3종목은 성과에 따라 바뀔 수 있습니다. 지금 받는 종목은 메뉴의 '받는 종목 보기'에서 언제든 확인하실 수 있습니다.)",
                "[Foket Signal]\nYou receive entry and exit signals for all 3 products Foket has selected. No need to pick one.\n"
-               "Current 3 products: {picks}\n(We will tell you in advance if they change.)"),
+               "Current 3 products: {picks}\n(The 3 products may change based on performance. Tap 'My products' in the menu any time to see what you receive.)"),
  "my_picks": ("[받는 종목]\n포켓 시그널 3종목: {picks}\n3종목 모두 텔레그램으로 진입·청산 신호를 보내 드립니다.",
               "[Your products]\nFoket Signal 3 products: {picks}\nYou receive entry and exit signals for all 3 on Telegram."),
- "my_picks_legacy": ("\n\n기존 회원 혜택: {until}까지는 이전에 받던 종목({extra})도 함께 보내 드립니다.",
-                     "\n\nExisting member: until {until} you also keep the products you had before ({extra})."),
- "legacy_over": ("[안내] 이전 서비스(데일리·셀렉트) 기간이 끝나 오늘부터 포켓 시그널 3종목({picks}) 신호를 보내 드립니다.",
-                 "[Notice] Your previous plan (Daily/Select) period has ended. From today you receive the Foket Signal 3 products ({picks})."),
  "terms": ("[위험 고지 및 약관]\n"
            "1. 포켓 신호는 투자 판단을 돕는 참고 정보이며, 매매 여부와 결과의 책임은 이용자에게 있습니다.\n"
            "2. 선물 거래는 원금 이상의 손실이 날 수 있습니다. 과거 성과는 미래 수익을 보장하지 않습니다.\n"
@@ -470,11 +470,7 @@ def picks_text():
 
 
 def my_picks_text(u, lang):
-    s = t(lang, "my_picks", picks=picks_text())
-    extra = legacy_extra(u)
-    if extra:
-        s += t(lang, "my_picks_legacy", until=row_get(u, "legacy_until"), extra=", ".join(code_name(c) for c in extra))
-    return s
+    return t(lang, "my_picks", picks=picks_text())
 
 
 def status_text(u, lang):
@@ -539,7 +535,7 @@ async def got_phone(update, uid, phone):
         return
     upsert_user(uid, phone=phone, service="picks", step="terms")
     await update.message.reply_text("✓", reply_markup=ReplyKeyboardRemove())
-    await update.message.reply_text(t(lang, "svc_intro", picks=picks_text()))
+    await update.message.reply_text(t(lang, "svc_intro2", picks=picks_text()))
     await send_terms(update.message, lang)
 
 
@@ -615,9 +611,9 @@ FAQ_TMPL = """You are the customer support assistant of Foket.com (포켓닷컴)
 Facts:
 - Service: one service, "Foket Signal" (포켓 시그널). Every member receives entry and exit signals for all 3 products
   Foket has selected, Korean and overseas futures alike, via this Telegram bot. Members do not pick products.
-  Current 3 products: {picks}. Foket may change the 3 products; members are told in advance.
-  The old "Daily" (데일리) and "Select" (셀렉트) services no longer exist. Members who joined before keep the products
-  they had until their current period ends, in addition to the 3 products. Menu button 'My products' shows what they get.
+  Current 3 products: {picks}. Foket may change the 3 products at any time based on performance.
+  If a member asks which products they receive, answer with exactly the current 3 products above.
+  The old "Daily" (데일리) and "Select" (셀렉트) services no longer exist; every member, old or new, gets the same 3 products. Menu button 'My products' shows what they get.
 - Free trial: {trial_days} trading days, starting the next trading day after approval, once per Telegram account.
   Apply with the 'Free trial' button (name, phone, agree to risk disclosure).
 - Paid pass: {paid_days} trading days, KRW {price_krw} by Korean bank transfer or USD {price_usd} overseas. Use the 'Pay' button.
@@ -828,26 +824,9 @@ def daily_codes():
         return [r["code"] for r in c.execute("SELECT code FROM positions WHERE daily=1 ORDER BY rowid")]
 
 
-def row_get(u, k):
-    try:
-        return u[k]
-    except (KeyError, IndexError):
-        return None
-
-
-def legacy_extra(u):
-    """이전 데일리·셀렉트 회원이 남은 기간(legacy_until)까지 3종목 말고도 계속 받는 종목 (크림슨 12/24 '유지해')."""
-    until = row_get(u, "legacy_until") or ""
-    if not until or today_kst().isoformat() > until:
-        return []
-    old = daily_codes() if u["service"] == "daily" else (split_codes(u["symbols"])[:1] if u["service"] == "select" else [])
-    picks = pick_codes()
-    return [c for c in old if c not in picks]
-
-
 def member_codes(u):
-    """회원이 받는 종목 = 포켓 시그널 3종목(picks.json) + 이전 회원은 남은 기간까지 예전 종목."""
-    return pick_codes() + legacy_extra(u)
+    """회원이 받는 종목 = 포켓 시그널 3종목(picks.json). 모든 회원 같음 (크림슨 12/25)"""
+    return pick_codes()
 
 
 def is_active(u):
@@ -1113,13 +1092,11 @@ async def cmd_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def broadcast_signal(app, code, text):
     sent = failed = 0
-    legacy = 0          # 3종목이 아닌 종목을 이전 회원 혜택으로 받은 사람 수
     for u in active_members(code):
         head = t(u["lang"], "signal_head")
         try:
             await app.bot.send_message(u["tg_id"], f"{head}\n{text}", protect_content=True)
             sent += 1
-            legacy += (code or "").upper() in legacy_extra(u)
         except Exception as e:
             failed += 1
             log.warning("signal to %s failed: %s", u["tg_id"], e)
@@ -1132,7 +1109,7 @@ async def broadcast_signal(app, code, text):
                   (dt.datetime.now(KST).isoformat(timespec="seconds"), code or "ALL", text, sent))
     if ADMIN_ID:   # Sean님께도 사본: 신호가 실제로 나갔는지 바로 확인
         try:
-            await send_admins(app.bot, f"[신호 발송 · {code or 'ALL'} · {sent}명" + (f" (이전 회원 혜택 {legacy}명)" if legacy else "") + f"]\n{text}")
+            await send_admins(app.bot, f"[신호 발송 · {code or 'ALL'} · {sent}명]\n{text}")
         except Exception as e:
             log.warning("signal copy to admin failed: %s", e)
     return sent
@@ -1461,12 +1438,6 @@ async def daily_job(ctx: ContextTypes.DEFAULT_TYPE):
         uid, lang, note = u["tg_id"], u["lang"] or "ko", u["notified"] or ""
         pay_btn = KM([[B(t(lang, "btn_pay"), callback_data="pay")]])
         try:
-            lu = row_get(u, "legacy_until") or ""
-            if lu and today.isoformat() > lu:          # 이전 데일리·셀렉트 기간이 끝남 → 3종목만
-                upsert_user(uid, legacy_until="", service="picks")
-                end = u["trial_end"] if u["status"] == "trial" else u["paid_end"]
-                if end and today.isoformat() <= end:     # 갱신해서 계속 이용 중인 회원에게만 알림
-                    await ctx.bot.send_message(uid, t(lang, "legacy_over", picks=picks_text()))
             if u["status"] == "trial":
                 s, e = dt.date.fromisoformat(u["trial_start"]), dt.date.fromisoformat(u["trial_end"])
                 if today > e:
@@ -1801,24 +1772,14 @@ async def cmd_testsignal(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_memberview(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    """운영자: 회원이 '현재 포지션 보기'를 누를 때 보이는 화면(포켓 시그널 3종목) 미리보기.
-    /memberview GC 처럼 종목을 붙이면 그 종목을 받던 이전 셀렉트 회원 화면"""
+    """운영자: 회원이 '현재 포지션 보기'를 누를 때 보이는 화면(포켓 시그널 3종목) 미리보기."""
     if update.effective_user is None or not is_admin_id(update.effective_user.id):
         return
     today = today_kst()
     base = {"tg_id": 0, "status": "paid", "paid_start": (today - dt.timedelta(days=1)).isoformat(),
             "paid_end": (today + dt.timedelta(days=10)).isoformat(), "trial_start": None, "trial_end": None}
-    sel = (ctx.args[0].upper() if ctx.args else "")
-    if not sel:
-        with db() as c:
-            r = c.execute("SELECT symbols FROM users WHERE service='select' AND symbols != '' AND status IN ('trial','paid') LIMIT 1").fetchone()
-            r2 = c.execute("SELECT code FROM positions WHERE daily=0 ORDER BY rowid LIMIT 1").fetchone()
-        sel = split_codes(r["symbols"])[0] if r else (r2["code"] if r2 else "GC")
-    main = position_text(dict(base, service="picks", symbols="", legacy_until=""), "ko")
+    main = position_text(dict(base, service="picks", symbols=""), "ko")
     await update.message.reply_text(f"[미리보기 · 회원 화면 (3종목 {', '.join(pick_codes())})]\n\n" + main)
-    if ctx.args:
-        old = position_text(dict(base, service="select", symbols=sel, legacy_until=base["paid_end"]), "ko")
-        await update.message.reply_text(f"[미리보기 · 이전 셀렉트 회원 ({sel}) 남은 기간 화면]\n\n" + old)
 
 
 async def cmd_position(update: Update, ctx: ContextTypes.DEFAULT_TYPE):

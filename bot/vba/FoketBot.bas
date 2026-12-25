@@ -5,8 +5,7 @@ Attribute VB_Name = "FoketBot"
 '   D열 종목명, E열 포지션, F열 진입가, G열 현재 평가손익, H열 진입시간, I열 청산손익, J열 장중 최저
 '   6~28행: 신호 종목 (이름이 "예비"로 시작하는 줄과 빈 줄은 건너뜀). 신호·포지션은 이 줄의 E열 값으로 나갑니다
 '           포켓 시그널 3종목(코스피200·나스닥·골드)도 이 범위에 있어야 합니다 (크림슨 12/25)
-'   3~4행 : 예전 데일리 2종목. 이전 데일리 회원이 남은 기간에 받는 종목 표시(Y)로만 씁니다.
-'           같은 종목이 6~28행에도 있으면 6~28행 값을 씁니다. 6~28행에 없는 종목만 3~4행 값으로 보냅니다
+'   3~4행 : 읽지 않습니다 (데일리 개념 없앰, 크림슨 12/25). 지우지 않아도 됩니다
 '   E열 포지션: 매수 또는 매도. 그 밖의 값(빈칸, 0 등)은 모두 포지션 없음
 '
 ' [넣는 곳] 키움9 엑셀 하나에만 넣고 StartFoketBot 을 실행합니다 (12/21~22부터 신호 발송을 키움9 한 파일로 모음).
@@ -17,7 +16,7 @@ Attribute VB_Name = "FoketBot"
 '   StartFoketBot 을 한 번 실행하면 10초마다 표 전체를 봇에 보냅니다 (회원의 "현재 포지션" 조회용).
 '   E열(포지션)은 2초마다 읽고, 바뀐 값이 STABLE_SECONDS(12초) 동안 그대로 유지될 때만 신호를 보냅니다.
 '   (계산 중 4초 간격으로 빈칸 → 매수 → 빈칸 → 매도 처럼 깜빡이는 값은 신호로 보내지 않음)
-'   같은 종목이 3~4행과 6~28행에 함께 있어도 신호는 6~28행 값으로 한 번만 나갑니다.
+'   같은 종목이 6~28행에 두 줄 있으면 위쪽 줄 값으로 한 번만 나갑니다.
 '   예) 골드 E열이 빈칸(0) → "매수"  :  "[GC 골드] 매수 진입 2650 (22:31)"
 '       골드 E열이 "매수" → 빈칸(0)  :  "[GC 골드] 매수 청산  청산손익 $1,000 (23:10)"
 Option Explicit
@@ -30,8 +29,6 @@ Const CHECK_SECONDS As Long = 2        ' 포지션(E열)을 읽는 간격
 Const STABLE_SECONDS As Long = 12      ' 바뀐 포지션이 이만큼 그대로여야 신호 (깜빡임 무시)
 Const KRW_PER_USD As Double = 1420     ' 손익(달러로 나옴)을 원화로 바꿀 때 쓰는 고정 환율 (Sean, 11-19)
 Const VALUE_WAIT_SECONDS As Long = 30  ' 진입가·청산손익 칸이 #N/A 같은 오류면 값이 나올 때까지 더 기다리는 시간
-Const FIRST_DAILY_ROW As Long = 3
-Const LAST_DAILY_ROW As Long = 4
 Const FIRST_SELECT_ROW As Long = 6
 Const LAST_SELECT_ROW As Long = 28      ' 신호 종목은 E6~E28 (크림슨 12/25). 빈 줄·예비 줄은 건너뜀
 
@@ -155,22 +152,15 @@ End Function
 
 ' 봇에 보낼 표(JSON 줄들). doCheck 이면 포지션 변화를 보고 신호도 냄
 Private Function BuildRows(ws As Worksheet, ByVal doCheck As Boolean, ByVal first As Boolean) As String
-    Dim r As Long, code As String, rows As String, daily As Object, done As Object
-    Set daily = CreateObject("Scripting.Dictionary")
+    Dim r As Long, code As String, rows As String, done As Object
     Set done = CreateObject("Scripting.Dictionary")
-    For r = FIRST_DAILY_ROW To LAST_DAILY_ROW              ' 데일리 2종목
-        If Not SkipRow(ws, r) Then daily(CodeOf(CellText(ws, r, 4))) = True
-    Next r
-    Dim i As Long
-    For i = FIRST_SELECT_ROW To LAST_SELECT_ROW + (LAST_DAILY_ROW - FIRST_DAILY_ROW + 1)
-        ' 6~28행을 먼저 읽고(신호 기준), 3~4행은 그 범위에 없는 종목만 (이전 데일리 회원용)
-        If i <= LAST_SELECT_ROW Then r = i Else r = FIRST_DAILY_ROW + (i - LAST_SELECT_ROW - 1)
+    For r = FIRST_SELECT_ROW To LAST_SELECT_ROW            ' 신호 종목: E6~E28 (3~4행은 읽지 않음)
         If Not SkipRow(ws, r) Then
             code = CodeOf(CellText(ws, r, 4))
-            If Not done.Exists(code) Then                  ' 같은 종목은 한 번만 (6~28행 우선)
+            If Not done.Exists(code) Then                  ' 같은 종목은 한 번만
                 done(code) = True
                 If rows <> "" Then rows = rows & ","
-                rows = rows & RowJson(ws, r, code, daily.Exists(code))
+                rows = rows & RowJson(ws, r, code, False)
                 If doCheck Then CheckSignal ws, r, code, first
             End If
         End If
