@@ -28,7 +28,7 @@ Const PUSH_SECONDS As Long = 10        ' 표 전체를 봇에 보내는 간격
 Const CHECK_SECONDS As Long = 2        ' 포지션(E열)을 읽는 간격
 Const STABLE_SECONDS As Long = 12      ' 바뀐 포지션이 이만큼 그대로여야 신호 (깜빡임 무시)
 Const KRW_PER_USD As Double = 1420     ' 손익(달러로 나옴)을 원화로 바꿀 때 쓰는 고정 환율 (Sean, 11-19)
-Const VALUE_WAIT_SECONDS As Long = 30  ' 진입가·청산손익 칸이 #N/A 같은 오류면 값이 나올 때까지 더 기다리는 시간
+Const VALUE_WAIT_SECONDS As Long = 30  ' 진입가·청산손익 칸이 오류값·빈칸·0 이면 값이 나올 때까지 더 기다리는 시간
 Const FIRST_SELECT_ROW As Long = 6
 Const LAST_SELECT_ROW As Long = 28      ' 신호 종목은 E6~E28 (크림슨 12/25). 빈 줄·예비 줄은 건너뜀
 
@@ -219,13 +219,22 @@ Private Sub CheckSignal(ws As Worksheet, r As Long, code As String, first As Boo
         Exit Sub
     End If
     If (Now - candSince(code)) * 86400 >= STABLE_SECONDS Then
-        ' 신호에 넣을 값(진입가 F 또는 청산손익 I)이 아직 오류값이면 조금 더 기다림
-        If IsError(ws.Cells(r, IIf(pos = "없음", 9, 6)).Value) And _
+        ' 신호에 넣을 값(진입가 F 또는 청산손익 I)이 아직 오류값·빈칸·0 이면 조금 더 기다림 (최대 VALUE_WAIT_SECONDS)
+        ' 청산 직후 I열이 잠깐 0 으로 보였다가 손익으로 바뀌는 경우가 있음 (12-28 나스닥 청산손익 $0 건)
+        If NotReady(ws.Cells(r, IIf(pos = "없음", 9, 6)).Value) And _
            (Now - candSince(code)) * 86400 < STABLE_SECONDS + VALUE_WAIT_SECONDS Then Exit Sub
         SendFoketSignal code, SignalText(ws, r, code, lastPos(code), pos)
         lastPos(code) = pos
     End If
 End Sub
+
+' 신호에 넣기엔 아직 이른 값: 오류값(#N/A 등), 빈칸, 0
+Private Function NotReady(ByVal v As Variant) As Boolean
+    If IsError(v) Then NotReady = True: Exit Function
+    If IsEmpty(v) Then NotReady = True: Exit Function
+    If Trim(CStr(v)) = "" Then NotReady = True: Exit Function
+    If IsNumeric(v) Then NotReady = (CDbl(v) = 0)
+End Function
 
 Private Function SignalText(ws As Worksheet, r As Long, code As String, oldPos As String, newPos As String) As String
     Dim head As String, t As String
