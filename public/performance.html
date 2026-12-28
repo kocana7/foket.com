@@ -71,6 +71,7 @@
     @media(max-width:900px){.pf-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.navbar-nav{display:none}}
     @media(max-width:640px){.pf-tbl{min-width:0;font-size:13px}.pf-tbl th,.pf-tbl td{padding:10px 10px;white-space:normal}.pf-tbl .opt{display:none}.pf-card .v{font-size:18px}.pf-card .v>div>span:last-child{font-size:16px}main.section{padding-bottom:96px}}
   .fi{width:18px;height:13px;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.15);vertical-align:-2px}</style>
+<link rel="stylesheet" href="css/daily-card.css">
 </head>
 <body>
 <nav class="navbar">
@@ -111,6 +112,8 @@
 
     <p class="pf-kindnote" data-i18n="kindNote">결과는 포켓 자동 시스템의 결과(1계약 기준)입니다. 포켓 시그널은 포켓이 고른 3종목의 진입·청산 신호를 회원 모두에게 보냅니다.</p>
     <p class="pf-picks" id="pfPicks"></p>
+
+    <div id="fkDailyCard"></div>
 
     <div class="pf-filters">
       <label><span data-i18n="fView">보기</span><select id="fView"><option value="picks" data-i18n="vPicks">포켓 시그널 3종목</option><option value="all" data-i18n="vAll">전체 기록 (지난 종목 포함)</option></select></label>
@@ -505,5 +508,6 @@
   </script>
 
 <script src="js/i18n-common.js"></script>
+<script src="js/daily-card.js" defer></script>
 </body>
 </html>
