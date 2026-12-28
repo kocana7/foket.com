@@ -851,6 +851,7 @@ SRC_DAILY = {}           # 엑셀 파일 이름 → 그 파일이 데일리로 �
 LAST_POS = {}            # (파일, 종목) → 표에서 마지막으로 본 포지션
 POS_WAIT = {}            # (파일, 종목) → (새 포지션, 바뀐 시각, 이름): 신호가 오는지 지켜보는 중
 NO_SIGNAL_SEC = 90       # 표의 포지션이 바뀐 뒤 이 시간 안에 신호가 안 오면 알림
+FLICKER_SEC = 20         # 표에서 이 시간(초) 안에 다시 바뀐 포지션은 깜빡임으로 봄 (표는 10초마다, 엑셀은 12초 넘게 유지돼야 신호)
 SRC_DOWN = set()         # 끊김을 이미 알린 파일
 ALERTED = {}             # 알림 내용 → 마지막으로 알린 시각 (같은 알림은 하루 한 번)
 FEED_GAP_MIN = 5         # 거래 시간에 엑셀 표가 이만큼(분) 안 들어오면 알림
@@ -1178,7 +1179,11 @@ def watch_positions(src, rows, now_dt):
             LAST_POS[key] = pos
             if old is not None and old != pos:
                 c.execute("INSERT INTO pos_log VALUES(?,?,?,?,?)", (now_dt.isoformat(timespec="seconds"), src, code, name, pos))
-                POS_WAIT[key] = (pos, now_dt, name, old)
+                prev = POS_WAIT.get(key)
+                # 바로 앞 변화가 FLICKER_SEC 안에 다시 바뀌었으면 깜빡임: 깜빡이기 전 값을 기준으로 지켜봄
+                # (예: 없음 → 매수 10초 → 없음 은 "매수 → 없음" 이 아니라 "없음 그대로". 엑셀도 12초 미만은 신호를 안 보냄)
+                base = prev[3] if prev and (now_dt - prev[1]).total_seconds() < FLICKER_SEC else old
+                POS_WAIT[key] = (pos, now_dt, name, base)
             w = POS_WAIT.get(key)
             if not w:
                 continue
