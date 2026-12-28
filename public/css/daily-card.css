@@ -1,0 +1,27 @@
+/* 일별 실적 카드 (텔레그램 실적카드와 같은 모습) */
+#fkDailyCard{max-width:620px;margin:0 auto 28px}
+.fkdc-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:14px;color:#9fb0cc}
+.fkdc-nav span{font-weight:700;color:#eef3fb}
+.fkdc-nav button{background:#121a2c;border:1px solid #1f2a44;color:#cfd9ea;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+.fkdc-nav button:disabled{opacity:.35;cursor:default}
+.fkdc{font-family:'Noto Sans KR','Pretendard',sans-serif;word-break:keep-all;color:#eef3fb;border:1px solid #1f2a44;border-radius:18px;padding:30px 32px;
+ background:radial-gradient(ellipse at 90% 0%,#0b3140 0%,transparent 55%),linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px) 0 0/22px 22px,linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px) 0 0/22px 22px,#05080f}
+.fkdc-top{font-size:15px;color:#9fb0cc}.fkdc-top b{color:#fff;font-size:17px;font-weight:800;margin-right:6px}
+.fkdc-date{font-size:40px;font-weight:800;margin:10px 0 2px;letter-spacing:-.5px;line-height:1.2}
+.fkdc-sub{font-size:14px;color:#9fb0cc}
+.fkdc-rows{margin-top:18px;display:flex;flex-direction:column;gap:8px}
+.fkdc-row{background:#121a2c;border:1px solid #1f2a44;border-radius:12px;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fkdc-row .n{font-size:17px;color:#aebbd4}
+.fkdc-row .v{font-size:28px;font-weight:800;color:#aebbd4}
+.fkdc-row .v.up{color:#ff5a6a}.fkdc-row .v.dn{color:#4d9eff}
+.fkdc-row.off .v{font-size:15px;font-weight:700;color:#6b7c9e}
+.fkdc-proof{margin-top:16px;background:#0d1524;border:1px solid #2a3a5c;border-radius:12px;padding:14px}
+.fkdc-ph{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.fkdc-ph .badge{font-size:13px;font-weight:700;color:#05080f;background:#2fd4c8;border-radius:999px;padding:3px 12px}
+.fkdc-ph .src{font-size:12px;color:#8a9bbb}
+.fkdc-proof img{display:block;width:100%;height:auto;border-radius:6px;background:#fff;padding:3px;box-sizing:border-box}
+.fkdc-proof .cap{font-size:12px;color:#8a9bbb;margin-top:8px;line-height:1.5}
+.fkdc-foot{margin-top:18px;border-top:1px solid #1f2a44;padding-top:12px}
+.fkdc-foot .slogan{font-size:14px;font-weight:700;color:#21c3e6;line-height:1.5}
+.fkdc-foot .disc{font-size:11px;color:#6b7c9e;margin-top:6px}
+@media (max-width:560px){.fkdc{padding:22px 18px}.fkdc-date{font-size:32px}.fkdc-row .v{font-size:22px}.fkdc-row .n{font-size:15px}}

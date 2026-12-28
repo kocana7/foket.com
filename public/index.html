@@ -2498,6 +2498,7 @@
     }
   .fi{width:18px;height:13px;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.15);vertical-align:-2px}</style>
   <link rel="stylesheet" href="css/ai-console.css">
+<link rel="stylesheet" href="css/daily-card.css">
 </head>
 
 <body>
@@ -2595,6 +2596,7 @@
         </div>
       </div>
       <div class="fk-basis-in" data-fk-basis="sym" style="max-width:900px;margin:14px auto 0;font-size:13px;color:var(--text-secondary);line-height:1.8"></div>
+      <div id="fkDailyCard" style="margin-top:28px"></div>
     </div>
   </section>
 
@@ -4176,6 +4178,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
   <script>(function(){var raf=0;function h(){raf=0;var n=document.querySelector('.navbar'),b=n?n.getBoundingClientRect().bottom:0;document.documentElement.style.setProperty('--nav-h',Math.max(0,Math.round(b))+'px');}function q(){if(!raf)raf=requestAnimationFrame(h);}h();addEventListener('resize',q);addEventListener('scroll',q,{passive:true});addEventListener('load',h);})();</script>
 <script src="js/i18n-common.js"></script>
 <script src="js/ai-console.js" defer></script>
+<script src="js/daily-card.js" defer></script>
 </body>
 
 </html>
