@@ -1,0 +1,29 @@
+name: Bot extend
+
+# 신호를 쉬는 날(holidays.txt 에 넣은 날)만큼 이용 중인 체험·유료 회원의 종료일을 다음 거래일로 하루 늘립니다.
+# 같은 날짜는 봇이 한 번만 처리합니다 (두 번 실행해도 ALREADY). 출력에는 회원 id 를 남기지 않습니다.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 신호 쉬는 날 (예 2026-12-29)
+        required: true
+        type: string
+
+concurrency: bot-extend
+
+jobs:
+  extend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Extend
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          DAY: ${{ inputs.date }}
+        run: |
+          case "$DAY" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "날짜 형식 오류"; exit 1;; esac
+          mkdir -p ~/.ssh && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          out=$(ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no ubuntu@34.212.176.114 \
+            "cd /opt/foket-bot && sudo ./venv/bin/python bot.py extend-rest '$DAY'")
+          echo "$out"
+          echo "$out" | grep -q '^\(OK\|ALREADY\)'

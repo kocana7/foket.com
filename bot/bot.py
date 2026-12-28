@@ -309,6 +309,8 @@ T = {
  "btn_position": ("현재 포지션 보기", "Current position"),
  "position_head": ("[현재 포지션] {at} 기준", "[Current position] as of {at}"),
  "position_none": ("아직 받은 포지션 정보가 없습니다. 잠시 뒤 다시 눌러 주세요.", "No position data yet. Please try again shortly."),
+ "position_rest": ("(오늘은 신호를 쉬는 날입니다. 위 정보는 마지막 거래일 기준입니다)",
+                   "(No signals today. The data above is from the last trading day)"),
  "position_stale": ("(엑셀 연결이 {min}분째 끊겨 있어 최신 정보가 아닐 수 있습니다)", "(Data may be outdated: no update for {min} min)"),
  "btn_picks": ("받는 종목 보기", "My products"),
  "my_symbols": ("받는 종목: {codes}", "Products: {codes}"),
@@ -1140,7 +1142,10 @@ def position_text(u, lang):
             lab = labels[i] if i < len(labels) and labels[i] else ""
             lines.append(f"  {lab}: {d[i]}" if lab else f"  {d[i]}")
     age = (dt.datetime.now(KST) - at).total_seconds() / 60
-    if age > int(os.environ.get("POSITION_STALE_MIN", "5")):
+    if not is_trading(dt.date.fromisoformat(trading_day_of(dt.datetime.now(KST)))):   # 휴장·신호 쉬는 날: 엑셀이 꺼져 있음
+        lines.append("")
+        lines.append(t(lang, "position_rest"))
+    elif age > int(os.environ.get("POSITION_STALE_MIN", "5")):
         lines.append("")
         lines.append(t(lang, "position_stale", min=int(age)))
     return "\n".join(lines)
@@ -2082,6 +2087,36 @@ def export_approved():
     print(json.dumps({"day": day, "rows": rows, "traded": [r["code"] for r in rows], "approved": True}, ensure_ascii=False))
 
 
+def extend_rest(day):
+    """GitHub 워크플로 Bot extend 용: day(holidays.txt 에 넣은 신호 쉬는 날)를 이용 기간에 걸친 체험·유료 회원의
+    종료일을 다음 거래일로 하루 늘림. 그날 시작하는 회원은 시작일도 다음 거래일로. 같은 날은 한 번만 (settings extended:day)."""
+    d = dt.date.fromisoformat(day)
+    if is_trading(d):
+        print(f"FAIL {day} 이 holidays.txt 에 없습니다 (배포 전이면 배포 뒤 다시 실행)")
+        return
+    if kget(f"extended:{day}"):
+        print(f"ALREADY {kget(f'extended:{day}')}")
+        return
+    done = []
+    with db() as c:
+        rows = c.execute("SELECT * FROM users WHERE status IN ('trial','paid')").fetchall()
+    for u in rows:
+        sk, ek = ("trial_start", "trial_end") if u["status"] == "trial" else ("paid_start", "paid_end")
+        if not (u[sk] and u[ek]) or u[ek] < day:
+            continue
+        kw = {ek: next_trading(dt.date.fromisoformat(u[ek])).isoformat()}
+        if u[sk] == day:
+            kw[sk] = next_trading(d).isoformat()
+        elif u[sk] > day:
+            continue
+        upsert_user(u["tg_id"], **kw)
+        done.append(f"{u['tg_id']}:{u['status']}:{u[ek]}->{kw[ek]}")
+    kset(f"extended:{day}", f"{dt.datetime.now(KST):%m-%d %H:%M} {len(done)}명")
+    print(f"OK {len(done)}명 연장")
+    for x in done:
+        print(x.split(":", 1)[1])       # 회원 id 는 로그에 남기지 않음
+
+
 def mark_done(day, note=""):
     """GitHub 워크플로용: 올린 날짜를 완료로 표시하고 Sean님께 알림."""
     set_rec_state(day, "done")
@@ -2755,6 +2790,8 @@ if __name__ == "__main__":
             async with Bot(TOKEN) as b:
                 await send_rec(b, sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else trading_day_of(dt.datetime.now(KST)))
         asyncio.run(_resend())
+    elif len(sys.argv) > 2 and sys.argv[1] == "extend-rest":           # GitHub 워크플로 Bot extend: 신호 쉬는 날만큼 기간 연장
+        extend_rest(sys.argv[2])
     elif len(sys.argv) > 2 and sys.argv[1] == "mark-done":
         mark_done(sys.argv[2], " ".join(sys.argv[3:]))
     else:
