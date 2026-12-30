@@ -25,3 +25,5 @@
 .fkdc-foot .slogan{font-size:14px;font-weight:700;color:#21c3e6;line-height:1.5}
 .fkdc-foot .disc{font-size:11px;color:#6b7c9e;margin-top:6px}
 @media (max-width:560px){.fkdc{padding:22px 18px}.fkdc-date{font-size:32px}.fkdc-row .v{font-size:22px}.fkdc-row .n{font-size:15px}}
+.fkdc-proof .lbl{font-size:13px;font-weight:700;color:#cfd9ea;margin:10px 0 6px}
+.fkdc-proof .lbl:first-of-type{margin-top:0}

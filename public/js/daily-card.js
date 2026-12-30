@@ -11,6 +11,7 @@
   function todayKST() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
   function money(v, cur) {
     var s = v > 0 ? '+' : (v < 0 ? '-' : ''), a = Math.abs(v);
+    if (cur === 'KRW' && !a) return '0원';
     if (cur === 'KRW') return s + (a / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '만원';
     return s + '$' + a.toLocaleString('en-US', { maximumFractionDigits: 0 });
   }
@@ -26,7 +27,7 @@
       if (!(r.kind === 'live' || r.kind === 'system') || r.date >= today) return;
       var sym = r.sym === 'K200' ? 'KOSPI' : r.sym;
       if (picks.length && picks.indexOf(sym) < 0) return;
-      if (!Number(r.pnl) && !Number(r.min_pnl)) return;           // 거래 없음
+      if (!Number(r.pnl) && !Number(r.min_pnl) && !proof[r.date]) return;   // 거래 없음 (체결 화면이 있는 날은 0원도 거래로 보임)
       (byDay[r.date] = byDay[r.date] || []).push({ sym: sym, name: r.name, pnl: Number(r.pnl), cur: r.cur });
     });
     var days = Object.keys(byDay).sort();
@@ -39,12 +40,13 @@
         if (!rows.some(function (r) { return r.sym === s; })) rows.push({ sym: s, none: true });
       });
       rows.sort(function (a, b) { return (a.none ? 9 : 0) - (b.none ? 9 : 0) || (ORDER[a.sym] == null ? 5 : ORDER[a.sym]) - (ORDER[b.sym] == null ? 5 : ORDER[b.sym]); });
-      var w = rows.filter(function (r) { return !r.none && r.pnl > 0; }).length, l = rows.filter(function (r) { return !r.none && r.pnl < 0; }).length;
+      var w = rows.filter(function (r) { return !r.none && r.pnl > 0; }).length, l = rows.filter(function (r) { return !r.none && r.pnl < 0; }).length,
+        z = rows.filter(function (r) { return !r.none && !r.pnl; }).length;
       var html = '<div class="fkdc-nav"><button type="button" data-k="-1"' + (i ? '' : ' disabled') + ' aria-label="이전 거래일">‹ 이전</button>' +
         '<span>일별 실적 카드</span><button type="button" data-k="1"' + (i < days.length - 1 ? '' : ' disabled') + ' aria-label="다음 거래일">다음 ›</button></div>' +
         '<div class="fkdc"><div class="fkdc-top"><b>FOKET</b> · 매일 공개 신호 기록</div>' +
         '<div class="fkdc-date">' + label(d) + '</div>' +
-        '<div class="fkdc-sub">포켓 시그널 3종목 결과 · 수익 ' + w + ' · 손실 ' + l + ' · 1계약 기준</div><div class="fkdc-rows">';
+        '<div class="fkdc-sub">포켓 시그널 3종목 결과 · 수익 ' + w + ' · 손실 ' + l + (z ? ' · 보합 ' + z : '') + ' · 1계약 기준</div><div class="fkdc-rows">';
       rows.forEach(function (r) {
         var n = SHORT[r.sym] || r.name;
         html += r.none
@@ -53,11 +55,15 @@
       });
       html += '</div>';
       var p = proof[d];
-      if (p && p.img) {
-        html += '<div class="fkdc-proof"><div class="fkdc-ph"><span class="badge">' + esc(p.broker || '증권사') + ' 계좌 체결 내역</span>' +
-          '<span class="src">' + esc(p.broker || '증권사') + ' HTS 화면 일부 · 계좌 정보 줄 잘라 냄</span></div>' +
-          '<a href="' + esc(p.img) + '" target="_blank" rel="noopener"><img src="' + esc(p.img) + '" alt="' + esc(label(d)) + ' ' + esc(p.broker || '') + ' 체결 화면" loading="lazy"></a>' +
-          (p.caption ? '<div class="cap">' + esc(p.caption) + '</div>' : '') + '</div>';
+      var shots = p ? (p.shots || (p.img ? [{ img: p.img, label: (p.broker || '') + ' 계좌' }] : [])) : [];
+      if (shots.length) {
+        html += '<div class="fkdc-proof"><div class="fkdc-ph"><span class="badge">증권사 계좌 체결 내역</span>' +
+          '<span class="src">HTS 화면 일부 · 계좌 정보 줄 잘라 냄</span></div>';
+        shots.forEach(function (sh) {
+          html += (sh.label ? '<div class="lbl">' + esc(sh.label) + '</div>' : '') +
+            '<a href="' + esc(sh.img) + '" target="_blank" rel="noopener"><img src="' + esc(sh.img) + '" alt="' + esc(label(d)) + ' ' + esc(sh.label || '') + ' 체결 화면" loading="lazy"></a>';
+        });
+        html += (p.caption ? '<div class="cap">' + esc(p.caption) + '</div>' : '') + '</div>';
       }
       html += '<div class="fkdc-foot"><div class="slogan">"어떤 천재의 트레이딩 로직도 AI의 무한 학습 실적결과를 이길 수 없습니다."</div>' +
         '<div class="disc">신호 기준 1계약 결과 · 과거 결과가 미래 수익을 보장하지 않으며, 선물·옵션은 원금 손실 위험이 큽니다.</div></div></div>';
