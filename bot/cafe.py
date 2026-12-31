@@ -265,10 +265,31 @@ def weekly_card(sat, records, path):
     return card_png(f"주간 결산 {a.month}/{a.day}~{b.month}/{b.day}", f"{len(dates)}거래일 · 종목별 신호 기준 1계약 합계", items, path)
 
 
+# 증권사 체결 화면이 든 실적카드 (크림슨 12/29·12/31: 키움증권·LS증권 캡처를 반드시 첨부).
+# 저장소 public/proof/cards/YYYY-MM-DD.png 가 있으면 그날 결과 카드로 이 그림을 그대로 씀 (예전 숫자 카드 대신).
+PROOF_CARD_DIRS = [os.environ.get("PROOF_CARD_DIR", "/var/www/foket/public/proof/cards"),
+                   os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", "proof", "cards")]
+
+
+def proof_card(day, path):
+    """그날 체결 화면 카드가 있으면 path 로 복사해 경로를, 없으면 None"""
+    import shutil
+    for d in PROOF_CARD_DIRS:
+        f = os.path.join(d, f"{day}.png")
+        if day and os.path.exists(f):
+            shutil.copyfile(f, path)
+            return path
+    return None
+
+
 def build_card(today, records, path, day_rows=None, prev_day=None):
-    """그날 카페 글에 넣을 카드 (두 카페 공통 그림). 경로 또는 None. 토요일에 prev_day 없이 부르면 주간 결산 카드"""
+    """그날 카페 글에 넣을 카드 (두 카페 공통 그림). 경로 또는 None. 토요일에 prev_day 없이 부르면 주간 결산 카드.
+    체결 화면 카드(public/proof/cards)가 있는 날은 그 그림을 씀"""
     if today.weekday() == 5 and prev_day is None:
         return weekly_card(today, records, path)
+    pc = proof_card(prev_day, path)
+    if pc:
+        return pc
     rows = day_rows if day_rows is not None else records.get(prev_day or "")
     return daily_card(prev_day, rows, path) if rows else None
 
