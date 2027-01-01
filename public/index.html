@@ -917,6 +917,7 @@
 .sp-kv b{font-size:15.5px;font-weight:800;color:var(--text-primary);text-align:right;white-space:nowrap}
 .sp-kv b small{font-size:12px;font-weight:600;color:var(--text-secondary);margin-left:2px}
 .sp-kv p{grid-column:1/-1;margin:2px 0 0;font-size:12px;color:var(--text-muted);line-height:1.5}
+.sp-new{display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:#8fd3ff;background:rgba(0,150,255,.12);border:1px solid rgba(0,150,255,.35);border-radius:6px;padding:2px 8px;line-height:1.5}
 .sp-kv p .sp-date{display:inline-block;font-size:12px;font-weight:700;color:#ffb3ba;background:rgba(255,71,87,.12);border:1px solid rgba(255,71,87,.35);border-radius:6px;padding:0 6px;margin-right:2px}
 .sp-last{display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 8px;font-size:13px;color:var(--text-secondary)}
 .sp-last b{font-size:16px}
@@ -3784,7 +3785,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
     const SP_T = {
       ko: { title: '포켓 시그널 3종목', intro: '회원은 아래 <b>3종목의 진입·청산 신호를 텔레그램으로 모두</b> 받습니다. 한국선물·해외선물 구분 없이 성과로 고른 종목이며, 종목이 바뀌면 이 카드와 실적이 함께 바뀝니다. (선정일 {s})',
         bt: '수익률은 증거금의 3배를 투자금으로 보고 계산합니다', bd: '예: 증거금이 5,000달러인 종목은 투자금 15,000달러(3배)로 계산합니다. 한 달에 1,000달러를 벌면 월 수익률은 1,000 ÷ 15,000 = <em>6.67%</em>입니다. 거래에는 투자금의 1/3(증거금)만 묶입니다.',
-        fut: '해외선물', kr: '국내선물', mg: '1계약 증거금 {m}',
+        fut: '해외선물', kr: '국내선물', mg: '1계약 증거금 {m}', nw: '{d}부터 3종목에 새로 들어옴 · 그 전 수치는 같은 시스템의 지난 기록',
         mr: '월 환산 수익률 (증거금 3배 기준)', mrSub: '1계약으로 한 달(21거래일) 평균 <b>{p}</b> · 투자금 {c} 기준',
         win: '승률', winD: '거래한 날 100일 중 약 {n}일 수익',
         pf: '손익비', pfD: '이긴 날 평균 수익이 진 날 평균 손실의 {n}배',
@@ -3795,7 +3796,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         foot: '종목마다 전체 과거 기록(1계약)으로 다시 집계한 값입니다 · 월 환산 수익률 = 하루 평균 손익 × 21거래일 ÷ (증거금×3) · 수수료·슬리피지에 따라 실제 결과와 다를 수 있으며, 과거 실적은 미래 수익을 보장하지 않습니다.' },
       en: { title: 'Foket Signal: 3 products', intro: 'Members receive <b>entry and exit signals for all 3 products below on Telegram</b>. They are chosen by performance, Korean or overseas futures alike; when they change, these cards and the track record change too. (Selected {s})',
         bt: 'Returns are calculated on 3× the margin as the invested capital', bd: 'Example: a product with a $5,000 margin is counted as $15,000 invested (3×). Earning $1,000 in a month gives 1,000 ÷ 15,000 = <em>6.67%</em> monthly. Only 1/3 of the capital (the margin) is tied up in the trade.',
-        fut: 'Overseas futures', kr: 'Korean futures', mg: 'Margin per contract {m}',
+        fut: 'Overseas futures', kr: 'Korean futures', mg: 'Margin per contract {m}', nw: 'Added to the 3 products on {d} · earlier figures are this system’s past record',
         mr: 'Monthly equivalent return (on 3× margin)', mrSub: 'Average <b>{p}</b> per month (21 trading days) with 1 contract · on {c} capital',
         win: 'Win rate', winD: 'About {n} of every 100 trading days were profitable',
         pf: 'Profit factor', pfD: 'The average winning day is {n}× the average losing day',
@@ -3806,7 +3807,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         foot: 'Recalculated per product from all past records (1 contract) · Monthly equivalent return = avg. daily P&L × 21 trading days ÷ (margin×3) · Fees and slippage can make actual results differ. Past performance does not guarantee future results.' },
       ja: { title: 'フォケット・シグナル 3銘柄', intro: '会員は下の<b>3銘柄のエントリー・決済シグナルをすべてTelegramで</b>受け取ります。韓国・海外先物の区別なく成績で選んだ銘柄で、銘柄が変わるとこのカードと実績も一緒に変わります。(選定日 {s})',
         bt: '収益率は証拠金の3倍を投資額として計算します', bd: '例：証拠金5,000ドルの銘柄は投資額15,000ドル(3倍)で計算します。1か月に1,000ドル稼ぐと月収益率は1,000 ÷ 15,000 = <em>6.67%</em>です。取引で拘束されるのは投資額の1/3(証拠金)だけです。',
-        fut: '海外先物', kr: '韓国先物', mg: '1枚の証拠金 {m}',
+        fut: '海外先物', kr: '韓国先物', mg: '1枚の証拠金 {m}', nw: '{d}から3銘柄に新たに追加 · それ以前の数値は同じシステムの過去の記録',
         mr: '月換算収益率 (証拠金3倍基準)', mrSub: '1枚で1か月(21取引日)平均 <b>{p}</b> · 投資額 {c} 基準',
         win: '勝率', winD: '取引日100日のうち約{n}日が利益', pf: '損益比', pfD: '勝った日の平均利益は負けた日の平均損失の{n}倍',
         worst: '1日の最大損失 (決済ベース)', worstD: '{d} 記録 · この銘柄を取引した直近120日({f}から)で決済損益が最も大きかった損失 · 日中の評価損益は含みません · 証拠金比 {p}', sum: '累積損益 (1枚)', sumD: '{m}から{n}取引日の合計',
@@ -3814,7 +3815,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         foot: '銘柄ごとに全過去記録(1枚)で再集計した値です · 月換算収益率 = 1日平均損益 × 21取引日 ÷ (証拠金×3) · 手数料・スリッページにより実際の結果と異なる場合があります。過去の実績は将来の収益を保証しません。' },
       zh: { title: 'Foket 信号 3个品种', intro: '会员通过Telegram接收以下<b>3个品种的全部开仓·平仓信号</b>。品种不分韩国与海外期货，按业绩选定；品种变更时，本卡片和业绩会一起更新。(选定日 {s})',
         bt: '收益率以保证金的3倍作为投资金额计算', bd: '例：保证金5,000美元的品种按投资额15,000美元(3倍)计算。一个月赚1,000美元，月收益率为 1,000 ÷ 15,000 = <em>6.67%</em>。交易中只占用投资额的1/3(保证金)。',
-        fut: '海外期货', kr: '韩国期货', mg: '每手保证金 {m}',
+        fut: '海外期货', kr: '韩国期货', mg: '每手保证金 {m}', nw: '自{d}起新加入3个品种 · 此前数据为同一系统的过往记录',
         mr: '月化收益率 (按保证金3倍)', mrSub: '1手每月(21个交易日)平均 <b>{p}</b> · 按投资额 {c}',
         win: '胜率', winD: '每100个交易日约有{n}天盈利', pf: '盈亏比', pfD: '盈利日平均盈利是亏损日平均亏损的{n}倍',
         worst: '单日最大亏损 (按平仓)', worstD: '{d} 记录 · 该品种最近交易的120天(自{f}起)中平仓亏损最大的一天 · 不含盘中浮动盈亏 · 占保证金 {p}', sum: '累计盈亏 (1手)', sumD: '自{m}起{n}个交易日合计',
@@ -3822,7 +3823,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         foot: '按每个品种的全部历史记录(1手)重新统计 · 月化收益率 = 日均盈亏 × 21个交易日 ÷ (保证金×3) · 手续费和滑点可能使实际结果不同。过往业绩不代表未来收益。' },
       de: { title: 'Foket Signal: 3 Kontrakte', intro: 'Mitglieder erhalten <b>alle Einstiegs- und Ausstiegssignale der 3 Kontrakte unten per Telegram</b>. Sie werden nach Performance gewählt, koreanische wie ausländische Futures; ändern sie sich, ändern sich diese Karten und die Bilanz mit. (Ausgewählt {s})',
         bt: 'Renditen werden auf das 3-Fache der Margin als eingesetztes Kapital berechnet', bd: 'Beispiel: Ein Kontrakt mit 5.000 $ Margin zählt als 15.000 $ Kapital (3×). 1.000 $ Gewinn im Monat ergeben 1.000 ÷ 15.000 = <em>6,67 %</em> pro Monat. Gebunden ist nur 1/3 des Kapitals (die Margin).',
-        fut: 'Auslandsfutures', kr: 'Koreanische Futures', mg: 'Margin je Kontrakt {m}',
+        fut: 'Auslandsfutures', kr: 'Koreanische Futures', mg: 'Margin je Kontrakt {m}', nw: 'Seit {d} neu unter den 3 Kontrakten · frühere Werte sind die bisherige Bilanz desselben Systems',
         mr: 'Monatsrendite (auf 3× Margin)', mrSub: 'Im Schnitt <b>{p}</b> pro Monat (21 Handelstage) mit 1 Kontrakt · auf {c} Kapital',
         win: 'Trefferquote', winD: 'Etwa {n} von 100 Handelstagen im Plus', pf: 'Gewinnfaktor', pfD: 'Ein Gewinntag ist im Schnitt {n}× so groß wie ein Verlusttag',
         worst: 'Größter Tagesverlust (geschlossene Trades)', worstD: 'Am {d} · größter realisierter Verlust in den letzten 120 Handelstagen dieses Kontrakts (seit {f}) · ohne offenen Intraday-G&V · {p} der Margin', sum: 'Gesamt-G&V (1 Kontrakt)', sumD: 'Summe über {n} Handelstage seit {m}',
@@ -3830,7 +3831,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         foot: 'Je Kontrakt aus allen bisherigen Daten (1 Kontrakt) neu berechnet · Monatsrendite = Ø Tages-G&V × 21 Handelstage ÷ (Margin×3) · Gebühren und Slippage können zu Abweichungen führen. Vergangene Ergebnisse garantieren keine zukünftigen Gewinne.' },
       fr: { title: 'Foket Signal : 3 contrats', intro: 'Les membres reçoivent <b>tous les signaux d’entrée et de sortie des 3 contrats ci-dessous sur Telegram</b>. Ils sont choisis selon la performance, contrats coréens ou étrangers ; s’ils changent, ces cartes et l’historique changent aussi. (Sélection du {s})',
         bt: 'Les rendements sont calculés sur 3 fois la marge comme capital investi', bd: 'Exemple : un contrat avec 5 000 $ de marge compte pour 15 000 $ investis (3×). Gagner 1 000 $ dans le mois donne 1 000 ÷ 15 000 = <em>6,67 %</em> par mois. Seul 1/3 du capital (la marge) est mobilisé.',
-        fut: 'Contrats étrangers', kr: 'Contrats coréens', mg: 'Marge par contrat {m}',
+        fut: 'Contrats étrangers', kr: 'Contrats coréens', mg: 'Marge par contrat {m}', nw: 'Ajouté aux 3 contrats le {d} · les chiffres antérieurs sont l’historique du même système',
         mr: 'Rendement mensuel (sur 3× la marge)', mrSub: 'En moyenne <b>{p}</b> par mois (21 séances) avec 1 contrat · sur {c} de capital',
         win: 'Taux de réussite', winD: 'Environ {n} séances gagnantes sur 100', pf: 'Facteur de profit', pfD: 'Une séance gagnante vaut en moyenne {n}× une séance perdante',
         worst: 'Plus forte perte journalière (positions clôturées)', worstD: 'Le {d} · plus forte perte réalisée sur les 120 dernières séances traitées de ce contrat (depuis le {f}) · hors résultat latent en séance · {p} de la marge', sum: 'Résultat cumulé (1 contrat)', sumD: 'Somme sur {n} séances depuis {m}',
@@ -3838,7 +3839,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         foot: 'Recalculé par contrat à partir de tout l’historique (1 contrat) · Rendement mensuel = résultat quotidien moyen × 21 séances ÷ (marge×3) · Les frais et le slippage peuvent entraîner des écarts. Les performances passées ne garantissent pas les gains futurs.' },
       es: { title: 'Foket Signal: 3 contratos', intro: 'Los miembros reciben <b>todas las señales de entrada y salida de los 3 contratos de abajo por Telegram</b>. Se eligen por rendimiento, futuros coreanos o extranjeros; si cambian, estas tarjetas y el historial cambian también. (Elegidos el {s})',
         bt: 'La rentabilidad se calcula sobre 3 veces el margen como capital invertido', bd: 'Ejemplo: un contrato con 5.000 $ de margen cuenta como 15.000 $ invertidos (3×). Ganar 1.000 $ en un mes da 1.000 ÷ 15.000 = <em>6,67 %</em> mensual. Solo 1/3 del capital (el margen) queda inmovilizado.',
-        fut: 'Futuros extranjeros', kr: 'Futuros coreanos', mg: 'Margen por contrato {m}',
+        fut: 'Futuros extranjeros', kr: 'Futuros coreanos', mg: 'Margen por contrato {m}', nw: 'Incorporado a los 3 contratos el {d} · las cifras anteriores son el historial del mismo sistema',
         mr: 'Rentabilidad mensual (sobre 3× el margen)', mrSub: 'Media de <b>{p}</b> al mes (21 sesiones) con 1 contrato · sobre {c} de capital',
         win: 'Tasa de acierto', winD: 'Unas {n} de cada 100 sesiones con ganancia', pf: 'Factor de beneficio', pfD: 'Un día ganador equivale de media a {n}× un día perdedor',
         worst: 'Mayor pérdida diaria (operaciones cerradas)', worstD: 'El {d} · mayor pérdida realizada en las últimas 120 sesiones operadas de este contrato (desde {f}) · sin incluir resultado abierto intradía · {p} del margen', sum: 'Resultado acumulado (1 contrato)', sumD: 'Suma de {n} sesiones desde {m}',
@@ -3846,7 +3847,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         foot: 'Recalculado por contrato con todo el historial (1 contrato) · Rentabilidad mensual = resultado diario medio × 21 sesiones ÷ (margen×3) · Comisiones y slippage pueden hacer variar los resultados. La rentabilidad pasada no garantiza ganancias futuras.' },
       ru: { title: 'Foket Signal: 3 инструмента', intro: 'Участники получают <b>все сигналы на вход и выход по 3 инструментам ниже в Telegram</b>. Они выбраны по результатам, корейские и зарубежные фьючерсы без разделения; при замене меняются и эти карточки, и статистика. (Выбраны {s})',
         bt: 'Доходность считается от утроенного гарантийного обеспечения как вложенного капитала', bd: 'Пример: инструмент с ГО 5 000 $ считается как 15 000 $ капитала (3×). Прибыль 1 000 $ за месяц даёт 1 000 ÷ 15 000 = <em>6,67 %</em> в месяц. В сделке задействована только 1/3 капитала (ГО).',
-        fut: 'Зарубежные фьючерсы', kr: 'Корейские фьючерсы', mg: 'ГО на контракт {m}',
+        fut: 'Зарубежные фьючерсы', kr: 'Корейские фьючерсы', mg: 'ГО на контракт {m}', nw: 'Добавлен в 3 инструмента с {d} · более ранние цифры — прошлые результаты той же системы',
         mr: 'Месячная доходность (от 3× ГО)', mrSub: 'В среднем <b>{p}</b> в месяц (21 торговый день) на 1 контракт · от капитала {c}',
         win: 'Доля прибыльных дней', winD: 'Около {n} из 100 торговых дней в плюсе', pf: 'Профит-фактор', pfD: 'Средний прибыльный день в {n} раза больше среднего убыточного',
         worst: 'Наибольший убыток за день (по закрытым сделкам)', worstD: '{d} · наибольший зафиксированный убыток за последние 120 торговых дней по инструменту (с {f}) · без плавающего результата внутри дня · {p} от ГО', sum: 'Итог (1 контракт)', sumD: 'Сумма за {n} торговых дней с {m}',
@@ -3858,7 +3859,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
       if (!host) return false;
       const lang = (typeof currentLang !== 'undefined' && currentLang) || 'ko', T = SP_T[lang] || SP_T.en, ko = lang === 'ko';
       const mg = (mcfg && mcfg.margins) || {}, mk = (mcfg && mcfg.margins_krw) || {}, alias = { K200: 'KOSPI', KOSPI200: 'KOSPI' };
-      const picks = ((pcfg && pcfg.picks) || []).map(function (p) { const s = String(p.sym || p.code || '').toUpperCase(); return { sym: alias[s] || s, name: String(p.name || '') }; }).filter(function (p) { return p.sym; });
+      const picks = ((pcfg && pcfg.picks) || []).map(function (p) { const s = String(p.sym || p.code || '').toUpperCase(); return { sym: alias[s] || s, name: String(p.name || ''), since: String(p.since || '') }; }).filter(function (p) { return p.sym; });
       if (!picks.length) return false;
       const want = {}; picks.forEach(function (p) { want[p.sym] = 1; });
       const rows = [], seen = {};
@@ -3915,7 +3916,7 @@ AI의 무한 학습 실적결과를 이길 수 없습니다.</h1>
         const up = st.recent.filter(function (r) { return r.pnl > 0; }).length, dn = st.recent.filter(function (r) { return r.pnl < 0; }).length;
         return '<div class="sp-card">' +
           '<div class="sp-hd"><div class="sp-no">' + (i + 1) + '</div><div><div class="sp-name">' + esc(ko ? (nm || p.sym) : (nm || p.sym)) + '</div>' +
-            '<div class="sp-sub">' + esc(p.sym) + ' · ' + (krw ? T.kr : T.fut) + ' · ' + fill(T.mg, { m: plain(margin, krw) }) + '</div></div></div>' +
+            '<div class="sp-sub">' + esc(p.sym) + ' · ' + (krw ? T.kr : T.fut) + ' · ' + fill(T.mg, { m: plain(margin, krw) }) + '</div>' + (p.since ? '<div class="sp-new">' + fill(T.nw, { d: esc(p.since) }) + '</div>' : '') + '</div></div>' +
           '<div class="sp-main"><span>' + T.mr + '</span><b class="' + cls(st.mr) + '">' + pct(st.mr, 1) + '</b>' +
             '<small>' + fill(T.mrSub, { p: amt(st.avgPnl * 21, krw), c: plain(margin * 3, krw) }) + '</small></div>' +
           '<div class="sp-kv">' +

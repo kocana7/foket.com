@@ -66,7 +66,7 @@ DAILY_COL = int(os.environ.get("DAILY_COL", "7"))   # 0=A열 … 7=H열: Y 표�
 # 포켓 시그널 3종목 (크림슨 12/25): 한국·해외 구분 없이 3종목, 이용 중 회원 모두에게 3종목 신호를 보냄.
 # 종목은 public/picks.json 한 곳에서 정함 (홈페이지 카드·실적·결과 글과 같은 파일). 파일이 바뀌면 다시 읽음.
 PICKS_PATH = os.environ.get("PICKS_PATH", os.path.join(HERE, "..", "public", "picks.json"))
-_PICKS = {"mtime": None, "codes": ["K200", "NQ", "GC"]}
+_PICKS = {"mtime": None, "codes": ["NQ", "K200", "ES"]}
 
 
 def pick_codes():
