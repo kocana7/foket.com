@@ -6,14 +6,14 @@
   if (!box) return;
   var WD = '일월화수목금토';
   var SHORT = { KOSPI: '코스피200', K200: '코스피200', NQ: '나스닥', GC: '골드', ES: 'S&P500', CL: '크루드오일' };
-  var ORDER = { NQ: 0, KOSPI: 1, K200: 1, ES: 2, GC: 3 };
+  var ORDER = { KOSPI: 0, K200: 0, NQ: 1, GC: 2, ES: 2 };
   function j(u) { return fetch(u, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
   function todayKST() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
   function money(v, cur) {
     var s = v > 0 ? '+' : (v < 0 ? '-' : ''), a = Math.abs(v);
     if (cur === 'KRW' && !a) return '0원';
     if (cur === 'KRW') return s + (a / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '만원';
-    return s + '$' + a.toLocaleString('en-US', { maximumFractionDigits: 0 });
+    return s + '$' + a.toLocaleString('en-US', { maximumFractionDigits: 2 });
   }
   function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
   function label(d) { var x = new Date(d + 'T00:00:00Z'); return (x.getUTCMonth() + 1) + '월 ' + x.getUTCDate() + '일(' + WD[x.getUTCDay()] + ')'; }
@@ -21,19 +21,13 @@
   Promise.all([j('records.json'), j('picks.json'), j('proof.json')]).then(function (res) {
     var recs = (res[0] && res[0].records) || [], picksD = res[1] || {}, proof = (res[2] && res[2].days) || {};
     var picks = (picksD.picks || []).map(function (p) { return p.sym === 'K200' ? 'KOSPI' : p.sym; });
-    var since = picksD.since || '', hist = picksD.history || [];
-    /* 그날의 3종목: 지금 구성(since 부터) 또는 예전 구성(history). 예전 종목 기록은 지우지 않고 그날 구성대로 보여 줌 (크림슨 1/1) */
-    function setOn(d) {
-      if (!since || d >= since) return { syms: picks, from: since };
-      for (var k = 0; k < hist.length; k++) { var h = hist[k]; if (d >= h.from && d <= h.to) return { syms: (h.syms || []).map(function (s) { return s === 'K200' ? 'KOSPI' : s; }), from: h.from }; }
-      return { syms: picks, from: '' };
-    }
+    var since = picksD.since || '';
     var today = todayKST(), byDay = {};
     recs.forEach(function (r) {
       if (!(r.kind === 'live' || r.kind === 'system') || r.date >= today) return;
       var sym = r.sym === 'K200' ? 'KOSPI' : r.sym;
-      var on = setOn(r.date).syms;
-      if (on.length && on.indexOf(sym) < 0) return;
+      var dp = (proof[r.date] && proof[r.date].picks) || picks;   // 그날의 3종목 (체결 화면 날은 proof.json picks)
+      if (dp.length && dp.indexOf(sym) < 0) return;
       if (!Number(r.pnl) && !Number(r.min_pnl) && !proof[r.date]) return;   // 거래 없음 (체결 화면이 있는 날은 0원도 거래로 보임)
       (byDay[r.date] = byDay[r.date] || []).push({ sym: sym, name: r.name, pnl: Number(r.pnl), cur: r.cur });
     });
@@ -43,8 +37,8 @@
 
     function draw() {
       var d = days[i], rows = byDay[d].slice();
-      var set = setOn(d);
-      if (set.from && d >= set.from) set.syms.forEach(function (s) {
+      var dayPicks = (proof[d] && proof[d].picks) || picks;
+      if ((since && d >= since) || (proof[d] && proof[d].picks)) dayPicks.forEach(function (s) {
         if (!rows.some(function (r) { return r.sym === s; })) rows.push({ sym: s, none: true });
       });
       rows.sort(function (a, b) { return (a.none ? 9 : 0) - (b.none ? 9 : 0) || (ORDER[a.sym] == null ? 5 : ORDER[a.sym]) - (ORDER[b.sym] == null ? 5 : ORDER[b.sym]); });
