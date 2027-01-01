@@ -50,7 +50,7 @@
       rows.forEach(function (r) {
         var n = SHORT[r.sym] || r.name;
         html += r.none
-          ? '<div class="fkdc-row off"><span class="n">' + esc(n) + '</span><span class="v">신호 없음 · 거래 안 함</span></div>'
+          ? '<div class="fkdc-row off"><span class="n">' + esc(n) + '</span><span class="v">' + esc(((proof[d] || {}).status || {})[r.sym] || '신호 없음 · 거래 안 함') + '</span></div>'
           : '<div class="fkdc-row"><span class="n">' + esc(n) + '</span><span class="v ' + (r.pnl > 0 ? 'up' : (r.pnl < 0 ? 'dn' : '')) + '">' + money(r.pnl, r.cur) + '</span></div>';
       });
       html += '</div>';
