@@ -13,7 +13,7 @@
     var s = v > 0 ? '+' : (v < 0 ? '-' : ''), a = Math.abs(v);
     if (cur === 'KRW' && !a) return '0원';
     if (cur === 'KRW') return s + (a / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '만원';
-    return s + '$' + a.toLocaleString('en-US', { maximumFractionDigits: 0 });
+    return s + '$' + a.toLocaleString('en-US', { maximumFractionDigits: 2 });
   }
   function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
   function label(d) { var x = new Date(d + 'T00:00:00Z'); return (x.getUTCMonth() + 1) + '월 ' + x.getUTCDate() + '일(' + WD[x.getUTCDay()] + ')'; }
